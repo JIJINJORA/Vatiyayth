@@ -19,7 +19,7 @@ namespace EUMI_ERP
         {
             try
             {
-                arlParms = new SqlParameter[44];
+                arlParms = new SqlParameter[45];
                 arlParms[0] = new SqlParameter("@RegSeries", RegistrationModel.RegSeries);
                 arlParms[1] = new SqlParameter("@RegNo", RegistrationModel.RegNo);
                 arlParms[2] = new SqlParameter("@PName", RegistrationModel.PName);
@@ -64,6 +64,7 @@ namespace EUMI_ERP
                 arlParms[41] = new SqlParameter("@Cash", RegistrationModel.Cash);
                 arlParms[42] = new SqlParameter("@Upi", RegistrationModel.Upi);
                 arlParms[43] = new SqlParameter("@Card", RegistrationModel.Card);
+                arlParms[44] = new SqlParameter("@ReplaceImage", RegistrationModel.ReplaceImage);
                 return SQLHelper.ExecuteDataset("HMS_NewRegistrationInsertandUpdate", dbName, arlParms);
 
             }

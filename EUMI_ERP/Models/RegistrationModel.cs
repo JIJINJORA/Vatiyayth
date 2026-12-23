@@ -62,6 +62,8 @@ namespace EUMI_ERP.Models
         public decimal Upi { get; set; }
         public decimal Card { get; set; }
 
+        public int ReplaceImage { get; set; }
+
         DMasters oDMasters = new DMasters();
 
         public DataSet HMS_NewRegistrationInsertandUpdate(RegistrationModel oRegistrationModel, string dbName)

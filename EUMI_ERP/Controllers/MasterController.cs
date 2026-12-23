@@ -6146,36 +6146,38 @@ namespace EUMI_ERP.Controllers
             }
         }
 
-        //[HttpPost]
-        //public void UploadPatientImage()
-        //{
-
-        //    foreach (string upload in Request.Files)
-        //    {
-        //        string filename = Path.GetFileName(Request.Files[upload].FileName);
-        //        string strImageName = Request.Form["ImageName"];
-        //        string Exten = Request.Form["Exten"];
-        //        string path1 = System.IO.Path.Combine(Server.MapPath(@"~/ProjectImages/PatientImage/"), strImageName + "." + Exten);
-        //        Request.Files[upload].SaveAs(path1);
-        //        //  strFileName = ProductId + ".png";
-        //    }
-        //}
-
         [HttpPost]
         public void UploadPatientImage()
         {
-
             foreach (string upload in Request.Files)
             {
-                string filename = Path.GetFileName(Request.Files[upload].FileName);
-                string strImageName = Request.Form["ImageName"];
+                string strImageName = Request.Form["ImageName"]; // = RevId (e.g. "997")
+                string folder = Server.MapPath(@"~/ProjectImages/PatientImage/");
+                if (!Directory.Exists(folder))
+                    Directory.CreateDirectory(folder);
 
-                string path1 = System.IO.Path.Combine(Server.MapPath(@"~/ProjectImages/PatientImage/"), strImageName + ".jpeg");
+                string originalName = Request.Files[upload].FileName;
+                // originalName = "file_1779794679_0.pdf"
 
-                Request.Files[upload].SaveAs(path1);
+                int underscorePos = originalName.IndexOf('_');
+                string fileName;
+
+                if (underscorePos >= 0)
+                {
+                    string tail = originalName.Substring(underscorePos);
+                    // tail = "_1779794679_0.pdf"
+                    fileName = strImageName + tail;
+                    // fileName = "998_1779794679_0.pdf" ✅
+                }
+                else
+                {
+                    fileName = originalName;
+                }
+
+                string path = Path.Combine(folder, fileName);
+                Request.Files[upload].SaveAs(path);
             }
         }
-
 
         [HttpPost]
         [System.Web.Mvc.OutputCache(NoStore = true, Duration = 0, VaryByParam = "*")]

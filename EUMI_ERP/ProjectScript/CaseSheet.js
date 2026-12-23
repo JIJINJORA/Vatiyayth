@@ -246,7 +246,7 @@ function LoadPastMRPanel() {
                 return;
             }
 
-            // Collect unique RevisitIds from Customer field
+            // Collect unique RevisitIds - use InvDate+Customer as key to avoid cross-visit mixing
             var revisitIds = [];
             $.each(result, function (i, item) {
                 var rid = String(item.Customer || '');
@@ -267,9 +267,9 @@ function LoadPastMRPanel() {
                 var medData = {};
                 medData.RegSeries = $('#RegSeries').val();
                 medData.PRegNo = $('#PRegNo').val();
-                medData.RevisitId = revisitId;
+                medData.OPVisit = revisitId;
                 medData.DelFlag = 1;
-                medData.Status = 'OP';
+                medData.Status = 'RV';
 
                 $.ajax({
                     type: "POST",
@@ -320,7 +320,7 @@ function LoadPastMRPanel() {
 function BuildPastMRPanel(result, medicineMap) {
     var html = '';
     var lastDate = '';
-    var shownMedForVisit = {}; // track which revisitIds already had medicine shown
+    var shownMedForVisit = {}; // ← GLOBAL across all dates, not reset per date group
 
     for (var i = 0; i < result.length; i++) {
         var Datax = result[i].OrderNo.split("$$");
@@ -332,7 +332,7 @@ function BuildPastMRPanel(result, medicineMap) {
         var medAdvice = medicineMap[revisitId] || '';
 
         if (visitDate !== lastDate) {
-            if (lastDate !== '') html += '</div>'; // close previous card
+            if (lastDate !== '') html += '</div>';
             html += '<div style="background:#fff;border:1px solid #c5e8e6;border-radius:6px;'
                 + 'margin-bottom:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,157,160,0.08);">';
             html += '<div style="background:#009da0;color:#fff;padding:6px 12px;'
@@ -340,7 +340,7 @@ function BuildPastMRPanel(result, medicineMap) {
                 + '<i class="fa fa-calendar" style="margin-right:5px;"></i>' + visitDate
                 + '</div>';
             lastDate = visitDate;
-            shownMedForVisit = {}; // reset for new date group
+            // ← REMOVED: shownMedForVisit = {}; (was incorrectly resetting per date)
         }
 
         html += '<div style="padding:8px 12px;">';
@@ -372,7 +372,7 @@ function BuildPastMRPanel(result, medicineMap) {
                 + '</div>';
         }
 
-        // Show medicine only ONCE per unique revisitId per date group
+        // Show medicine only ONCE per unique revisitId (globally, not per date)
         if ($.trim(medAdvice) !== '' && !shownMedForVisit[revisitId]) {
             shownMedForVisit[revisitId] = true;
             html += '<div style="margin-bottom:6px;">'
@@ -385,10 +385,10 @@ function BuildPastMRPanel(result, medicineMap) {
                 + '</div>';
         }
 
-        html += '</div>'; // close padding div
+        html += '</div>';
     }
 
-    if (lastDate !== '') html += '</div>'; // close last card
+    if (lastDate !== '') html += '</div>';
 
     $('#pmr_panel_body').html(html || '<div style="text-align:center;padding:20px;color:#aaa;">No records found</div>');
 }
@@ -860,6 +860,7 @@ function SubDetailsSave(status, CaseSheetId) {
                 'RegSeries': RegSeries,
                 'PRegNo': PRegNo,
                 'RevisitId': RevisitId,
+                'CaseSheetNo': CaseSheetId,
                 'PatientIP': PatientIP,
                 'IPYear': IPYear,
                 'MedicineId': MedicineId,
@@ -871,7 +872,7 @@ function SubDetailsSave(status, CaseSheetId) {
                 'DeptId': DeptId,
                 'DelFlag': DelFlag,
                 'Type': Type,
-                'Mednotes': MedNotes,
+                'Mednotes': MedNotes
             })
         }
     }
@@ -3557,23 +3558,24 @@ function Imuunizationhistory() {
 }
 
 
-function GetMedicine(RevisitId, Flag) {
+ function GetMedicine(RevisitId, Flag) {
     var data = {};
-    data.RegSeries = $('#RegSeries').val();
+    data.PRegSer = $('#RegSeries').val();
     data.PRegNo = $('#PRegNo').val();
-    data.RevisitId = RevisitId;
+    data.OPVisit = RevisitId;
     data.DelFlag = 1;
-    data.Status = 'OP';
+    data.Status = 'RV';
+
     $.ajax({
         type: "POST",
-        url: "../Hospital/HMS_CaseSheetMedicineGets",
+        url: "./Hospital/HMS_CaseSheetMedicineGets",
         data: data,
         success: function (result) {
             if (Flag != 1) {
-                AddMedicineList(result.oList)
+                AddMedicineList(result.oList);
             }
             else {
-                AddMedicineListPrev(result.oList)
+                AddMedicineListPrev(result.oList);
             }
         }
     });

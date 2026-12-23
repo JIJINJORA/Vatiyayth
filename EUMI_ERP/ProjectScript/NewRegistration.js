@@ -1,6 +1,14 @@
-﻿$(document).ready(function () {
-    Defaultfocus();
+﻿var BloodGroup = [{ value: "A+", label: "A+", }, { value: "A-", label: "A-", },
+{ value: "B+", label: "B+", }, { value: "B-", label: "B-", },
+{ value: "O+", label: "O+", }, { value: "O-", label: "O-", },
+{ value: "AB+", label: "AB+", }, { value: "AB-", label: "AB-", }];
+var CountryId = 0; var SearchFlag = 0; var Bl = 0;
 
+var selectedFilesList = []; // ✅ persistent file array across browses
+$(document).ready(function () {
+    Defaultfocus();
+    ChangeFee();
+    TokenLoad();
     LoadDate();
     ShiftLoad();
     OPLoad();
@@ -30,6 +38,7 @@
     });
 
     $("#btnsubmit").click(function (e) {
+        $("#btnsubmit").prop("disabled", true);
         //$('#btnsubmit').hide();
         SaveAndUpdate(1)
     });
@@ -123,28 +132,11 @@
         $('#confirm').show();
         $('#confirmOk').focus();
     });
-
-    if (window.File && window.FileList && window.FileReader) {
-
-        $("#selectedImage").on("change", function (e) {
-            ScratchImgArray = [];
-            var files = e.target.files,
-                filesLength = files.length;
-            for (var i = 0; i < filesLength; i++) {
-                var f = files[i];
-                var fileReader = new FileReader();
-                fileReader.onload = (function (e) {
-                    var file = e.target;
-                    ScratchImgArray.push(e.target.result);
-                    $('#myImg').attr('src', ScratchImgArray[0]);
-                    CurImg = 0;
-                });
-                fileReader.readAsDataURL(f);
-            }
-        });
-    } else {
-        alert("Your browser doesn't support to File API")
-    }
+    $("#Doctor").on("change", function () {
+        ChangeFee();
+        TokenLoad();
+    });
+   
     GetPatientAge();
 });
 
@@ -247,7 +239,14 @@ function OPLoad() {
 }
 
 function OPNoLoad() {
-    $('#RegNo').val($("#RegSeries").find("option:selected").attr('name'));
+    // ✅ Don't overwrite RegNo if editing existing patient
+    if (IsEditMode) return;
+
+    var selectedOpt = $("#RegSeries").find("option:selected");
+    if (!selectedOpt.length || selectedOpt.val() === undefined) return;
+
+    var currentNo = parseInt(selectedOpt.attr('name') || 0);
+    $('#RegNo').val(currentNo + 1);
     createQRCode();
     generatebarcode();
 }
@@ -297,23 +296,189 @@ function DoctorLoad() {
 
 var fixedconfee = 0;
 function ChangeFee() {
-    $("#ConsultFee").val(parseFloat($("#Doctor").find("option:selected").attr("Fee") || 0).toFixed(Decimal));
-    DDCONFEE = parseFloat($("#Doctor").find("option:selected").attr("Fee") || 0).toFixed(Decimal)
+    var fee = parseFloat($("#Doctor").find("option:selected").attr("Fee") || 0).toFixed(Decimal);
+    $("#ConsultFee").val(fee);
+    DDCONFEE = parseFloat(fee);
+    fixedconfee = parseFloat(fee);
     amountfillinpopup();
-    fixedconfee = parseFloat($("#Doctor").find("option:selected").attr("Fee") || 0).toFixed(Decimal)
-    $("#OtherFee").val('');
 }
 
 function Defaultfocus() {
     $('#PName').focus();
 }
 
+function BloodGroupLoad() {
+    Bl = 0;
+    $(function () {
+        $("#Bloodgroup").autocomplete({
+            source: BloodGroup,
+            delay: 0,
+            autoFocus: true,
+            focus: function (event, ui) {
+                event.preventDefault();
+            },
+            select: function (event, ui) {
+                $("#Bloodgroup").val(ui.item.label);
+                Bl = 1;
+                return false;
+            }
+        }).on('keydown', function (e) {
+            if (e.which == 13 && Bl == 1) {
+                $('#MobileNo').focus();
+            }
+        }).autocomplete("instance")._renderItem = function (ul, item) {
+            return $("<li>").append("<div>" + item.label + "</div>").appendTo(ul);
+        };
+    });
+}
+
+function validateMultiple(input) {
+    var allowedExtensions = ["jpg", "jpeg", "png", "bmp", "gif",
+        "jfif", "tiff", "webp", "pdf"];
+    var newFiles = input.files;
+
+    if (!newFiles || newFiles.length === 0) return;
+
+    // ✅ ADD new files to existing list (don't replace)
+    for (var i = 0; i < newFiles.length; i++) {
+        var ext = newFiles[i].name.split('.').pop().toLowerCase();
+        if (allowedExtensions.indexOf(ext) === -1) {
+            warningshow('Invalid file: ' + newFiles[i].name);
+            continue;
+        }
+        // Prevent duplicate filenames
+        var isDuplicate = false;
+        for (var j = 0; j < selectedFilesList.length; j++) {
+            if (selectedFilesList[j].name === newFiles[i].name) {
+                isDuplicate = true;
+                break;
+            }
+        }
+        if (!isDuplicate) {
+            selectedFilesList.push(newFiles[i]);
+        }
+    }
+
+    // ✅ Reset the input so same file can be re-added if removed
+    input.value = '';
+
+    renderFilePreviews();
+}
+
+function renderFilePreviews() {
+    var previewArea = document.getElementById('filePreviewArea');
+
+    // Reset display
+    previewArea.innerHTML = '';
+    $('#myImg').hide();
+    $('#PdfLink').hide();
+    $('#fileCountBadge').hide().text('');
+
+    if (selectedFilesList.length === 0) {
+        previewArea.style.display = 'none';
+        $('#myImg').show().attr('src', '../app-assets/img/NoImage.png');
+        return;
+    }
+
+    // Style preview area
+    previewArea.style.cssText =
+        'width:100%;min-height:100px;max-height:250px;overflow-y:auto;' +
+        'border:1px solid #ccc;display:flex;flex-wrap:wrap;' +
+        'align-content:flex-start;padding:5px;background:#fff;box-sizing:border-box;';
+
+    // Show badge
+    var badgeEl = document.getElementById('fileCountBadge');
+    badgeEl.textContent = '📎 ' + selectedFilesList.length + ' file' +
+        (selectedFilesList.length > 1 ? 's' : '') + ' selected';
+    badgeEl.style.cssText =
+        'display:block;background:#28a745;color:white;text-align:center;' +
+        'padding:4px 8px;border-radius:4px;margin-top:3px;font-size:13px;' +
+        'font-weight:bold;width:100%;box-sizing:border-box;';
+
+    // Build thumbnails
+    selectedFilesList.forEach(function (file, index) {
+        var ext = file.name.split('.').pop().toLowerCase();
+        var item = document.createElement('div');
+        item.style.cssText =
+            'position:relative;display:inline-block;margin:4px;' +
+            'text-align:center;font-size:11px;vertical-align:top;width:70px;';
+
+        // ✅ REMOVE BUTTON (X)
+        var removeBtn = document.createElement('span');
+        removeBtn.innerHTML = '✕';
+        removeBtn.style.cssText =
+            'position:absolute;top:-5px;right:-5px;' +
+            'background:#dc3545;color:white;border-radius:50%;' +
+            'width:16px;height:16px;font-size:10px;line-height:16px;' +
+            'text-align:center;cursor:pointer;z-index:10;' +
+            'font-weight:bold;display:block;';
+        removeBtn.title = 'Remove file';
+
+        // Capture index in closure
+        (function (idx) {
+            removeBtn.onclick = function (e) {
+                e.stopPropagation();
+                selectedFilesList.splice(idx, 1);
+                renderFilePreviews();
+            };
+        })(index);
+
+        item.appendChild(removeBtn);
+
+        if (ext === 'pdf') {
+            var objUrl = URL.createObjectURL(file);
+            var content = document.createElement('div');
+            content.innerHTML =
+                '<a href="' + objUrl + '" target="_blank" style="text-decoration:none;display:block;">' +
+                '<div style="width:60px;height:60px;background:#fff0f0;border:1px solid #dc3545;' +
+                'border-radius:4px;display:flex;align-items:center;justify-content:center;' +
+                'font-size:26px;margin:0 auto;">📄</div>' +
+                '<small style="color:#dc3545;word-break:break-all;">' +
+                file.name.substring(0, 10) + (file.name.length > 10 ? '...' : '') +
+                '</small></a>';
+            item.appendChild(content);
+            previewArea.appendChild(item);
+        } else {
+            var reader = new FileReader();
+            reader.onload = (function (el, fname) {
+                return function (e) {
+                    var content = document.createElement('div');
+                    content.innerHTML =
+                        '<img src="' + e.target.result + '" ' +
+                        'style="width:60px;height:60px;object-fit:cover;border:1px solid #ccc;' +
+                        'border-radius:4px;cursor:pointer;display:block;margin:0 auto;" ' +
+                        'onclick="window.open(this.src,\'_blank\')">' +
+                        '<small style="word-break:break-all;">' +
+                        fname.substring(0, 10) + (fname.length > 10 ? '...' : '') +
+                        '</small>';
+                    el.appendChild(content);
+                };
+            })(item, file.name);
+            reader.readAsDataURL(file);
+            previewArea.appendChild(item);
+        }
+    });
+}
+
+//first
 function formrefresh() {
+    IsEditMode = false;        // ✅ sync - must be first
+    $('#RegId').val(0);        // ✅ sync - must be second  
+    $('#ImgName').val('');
+
+    selectedFilesList = [];    // ✅ move OUT of setTimeout
+
+    // Only delay the visual UI reset (optional)
+    $('#myImg').show().attr('src', '../app-assets/img/NoImage.png');
+    $('#filePreviewArea').html('').hide();
+    $('#fileCountBadge').hide().text('');
+    $('#PdfLink').hide();
+
     DoctorLoad();
     Defaultfocus();
     SelectPayType();
-    $('.form-control,#RegDate,#selectedImage').val(''); $('#MFlag').val(0);
-    $('#myImg').attr('src', "../app-assets/img/NoImage.png");
+    $('.form-control,#RegDate,#selectedImage').val('');
+    $('#MFlag').val(0);
     $('#btnsavesubmit').show();
     $('#btnsubmit').show();
     LoadDate();
@@ -323,14 +488,10 @@ function formrefresh() {
         var $item = $(item);
         $item.val($item.find('option:first').val());
     });
-
     OPLoad();
     PatientSearch(1);
     Bl = 0;
-
     $('#snapbutton,#snap1,#CamDiv').hide();
-    $('#myImg,#selectedImage').show();
-
     createQRCode();
     generatebarcode();
     CheckEOD();
@@ -369,6 +530,10 @@ function ConfirmboxResult(Result, status, rowid) {
 }
 
 function ConfirmOperation(flg) {
+    if (flg == 'Clear' && parseInt(ERPUserId) != 3) {
+        warningshow('You Do Not Have Permission To Clear This Record', 'PName');
+        return;
+    }
     if ((flg == 'Search' || flg == 'Clear') && ($.trim($('#PName').val()) || $.trim($('#MobileNo').val()))) {
         $('#Confirmflag').val(flg);
         var msg = '';
@@ -448,26 +613,30 @@ function LoadRegNumber() {
     });
 }
 
-
+//first
 var REVID = 0;
+
+var IsEditMode = false;
+
 function SaveAndUpdate(flag) {
+    console.log('RegId:', $('#RegId').val(), 'IsEditMode:', IsEditMode, 'flag:', flag);
     var fname = '';
     var delfl;
-    var fi = document.getElementById('selectedImage');
 
-    // Simply check if a file is selected - don't try to use RegId here
-    if (fi.files.length > 0) {
-        fname = 'new_image';  // Just a placeholder, will be replaced with actual RegId after save
+    // ✅ FIX: Only use selectedFilesList (new files being uploaded)
+    if (selectedFilesList && selectedFilesList.length > 0) {
+        var extList = [];
+        var ts = Math.floor(Date.now() / 1000); // Unix timestamp in seconds
+        for (var i = 0; i < selectedFilesList.length; i++) {
+            var ext = selectedFilesList[i].name.split('.').pop().toLowerCase();
+            extList.push('file_' + ts + '_' + i + '.' + (ext === 'pdf' ? 'pdf' : 'jpeg'));
+        }
+        fname = extList.join(',');
     }
 
-    // If no new image selected but editing existing record
-    if ((fname == '') && (($('#RegId').val()) > 0)) {
-        var storedName = $('#ImgName').val();
-        var dotIdx = storedName.lastIndexOf('.');
-        fname = (dotIdx >= 0 ? storedName.substring(0, dotIdx) : storedName) + '.jpeg';
+    if (fname === '' && parseInt($('#RegId').val() || 0) > 0) {
+        fname = $('#ImgName').val() || '';
     }
-
-
 
     if (($('#RegSeries').val() || 0) == 0) {
         warningshow('Please Enter the RegNo', 'RegNo');
@@ -488,7 +657,8 @@ function SaveAndUpdate(flag) {
         $('#btnsubmit').show();
     }
 
-    else if (($.trim($("#Bloodgroup").val()) != '') && (Bl == 0)) { warningshow('Please Select a valid Blood Group', 'Bloodgroup'); $('#btnsubmit').removeAttr("disabled"); }
+    else if (($.trim($("#Bloodgroup").val()) != '') && (Bl == 0))
+    { warningshow('Please Select a valid Blood Group', 'Bloodgroup'); $('#btnsubmit').removeAttr("disabled"); }
     else if (($('#Age').val() == '') && ($('#Age1').val() == '') && ($('#Age2').val() == '')) {
         warningshow('Please Select the DOB', 'PDOB');
         $('#btnsubmit').show();
@@ -556,13 +726,17 @@ function SaveAndUpdate(flag) {
         data.DeptId = ERPDeptId;
         data.DelFlag = delfl;
         data.Status = Sts;
-        data.RegId = $('#RegId').val() || 0;
+        //data.RegId = $('#RegId').val() || 0;
+        data.RegId = (IsEditMode === true) ? (parseInt($('#RegId').val()) || 0) : 0;
         data.District = $('#District').val();
         data.State = $('#State').val();
         data.Religion = $('#Religion').val();
         data.Occupation = $('#PayType').val(); //$('#Occupation').val();
         data.EmailId = $('#EmailId').val();
         data.selectedImage = fname;
+       
+        // NEW: tell SP whether to replace or append
+        data.ReplaceImage = (fname !== '' && IsEditMode === true && parseInt($('#RegId').val() || 0) > 0) ? 1 : 0;
         data.Country = $('#Country').val();
         data.Shift = $('#Shift').val();
         data.MFlag = $('#MFlag').val() || 0;
@@ -584,6 +758,12 @@ function SaveAndUpdate(flag) {
                 var RegNo = result.oList[0].RegNo;
 
                 REVID = result.oList[0].Revisit_Id;
+                if (status == 1 || status == 2) {
+                    $('#RegNo').val(RegNo);
+                    $('#RegId').val(RegId);
+                    generatebarcode();
+                    createQRCode();
+                }
 
                 sessionStorage.setItem("BSOP_PI", RegId);
                 sessionStorage.setItem("BSOP_IP", 0);
@@ -592,6 +772,11 @@ function SaveAndUpdate(flag) {
                     $('.swal-button swal-button--confirm').focus();
                     $('#btnsubmit').show();
 
+                }
+                else if (status == -1) {
+                    
+                    swal('System error during save.', result.oList[0].ErrorMessage || 'Please try again.', 'error');
+                    $('#btnsubmit').prop('disabled', false).show();
                 }
                 else if (status == 6) {
                     swal('Same Patient Name and Mobile Number Already Exists', "", "warning");
@@ -620,33 +805,43 @@ function SaveAndUpdate(flag) {
         });
     }
 }
-
 function GetRows(RegId, fl) {
 
     $('#LoadingSmall').show();
     $('#RegId').val(RegId);
+
     if (RegId == 0) {
         $("#PNameSearch").val('');
         GetRowsInfo(0);
     }
     else {
-
         var data = {};
         data.RegId = RegId;
         data.RegSeries = $('#RegSeries').val();
         data.RegNo = $('#RegNo').val();
+
         $.ajax({
             type: "POST",
             url: "../Master/HMS_RegistrationGetandGets",
             data: data,
             success: function (result) {
-
-                ShowRegistrationGet(result, fl);
+                try {
+                    ShowRegistrationGet(result, fl);
+                }
+                catch (err) {
+                    console.log("ShowRegistrationGet Error:", err);
+                    alert("Error in ShowRegistrationGet: " + err.message);
+                }
+                finally {
+                    $('#LoadingSmall').hide();
+                }
+            },
+            error: function (xhr) {
+                console.log(xhr.responseText);
                 $('#LoadingSmall').hide();
-
+                alert("Registration get error");
             }
         });
-
     }
 }
 
@@ -706,31 +901,50 @@ function ShowRegistrationlist(result) {
 
 
 }
-
-
+//first
 function ShowRegistrationGet(result, fl) {
-
+    IsEditMode = true;
+    selectedFilesList = [];
+    $('#filePreviewArea').html('').hide();
+    $('#fileCountBadge').hide().text('');
+    $('#myImg').hide();
+    $('#PdfLink').hide();
 
     $('#Entry').show();
     $('#listing').hide();
-
     $('#btnsavesubmit').hide();
 
     if (result[0].Status == 1)
         $('#select_status').prop('checked', true);
     else
         $('#select_status').prop('checked', false);
+
     REVID = result[0].Revisit_Id;
+    $('#Revisit_Id').val(result[0].Revisit_Id);
     $('#RegSeries').val(result[0].RegSeries);
     $('#RegNo').val(result[0].RegNo);
     $('#PName').val(result[0].PName);
     $('#PGender').val(result[0].PGender);
     $('#Age').val(result[0].Age);
     $('#Bloodgroup').val(result[0].Bloodgroup);
+
     if (result[0].Bloodgroup != '') { Bl = 1; }
     else { Bl = 0; }
+
     $('#PDOB').val(result[0].PDOB);
     $('#Doctor').val(result[0].Doctor);
+
+    window.setTimeout(function () {
+        var doctorFee = parseFloat(
+            $("#Doctor").find("option:selected").attr("Fee") || 0
+        ).toFixed(Decimal);
+
+        $("#ConsultFee").val(doctorFee);
+        DDCONFEE = parseFloat(doctorFee);
+        fixedconfee = parseFloat(doctorFee);
+        amountfillinpopup();
+    }, 400);
+
     $('#HealthCardNo').val(result[0].HealthCardNo);
     $('#MobileNo').val(result[0].MobileNo);
     $('#PhoneNo').val(result[0].PhoneNo);
@@ -749,7 +963,6 @@ function ShowRegistrationGet(result, fl) {
     $('#Occupation').val(result[0].Occupation);
     $('#EmailId').val(result[0].EmailId);
     $('#Country').val(result[0].Country);
-    $('#ImgName').val(result[0].selectedImage);
     $('#Shift').val(result[0].Shift);
 
     $('#BirthWt').val(result[0].Birthweight);
@@ -760,163 +973,211 @@ function ShowRegistrationGet(result, fl) {
     $('#FtOccupation').val(result[0].FatherOccupation);
     $('#MtOccupation').val(result[0].MotherOccupation);
 
-    DDCONFEE = parseFloat(result[0].ConsultFee || 0)
+    DDCONFEE = parseFloat(result[0].ConsultFee || 0);
     DDREGFEE = parseFloat(result[0].RegFee || 0);
 
-    var Am = parseFloat(result[0].RegFee || 0) + parseFloat(result[0].ConsultFee || 0)
-
-    $('#regtotal').val(Am.toFixed(2))
+    var Am = parseFloat(result[0].RegFee || 0) + parseFloat(result[0].ConsultFee || 0);
+    $('#regtotal').val(Am.toFixed(2));
 
     $('#regcash').val(result[0].Cash);
     $('#regupi').val(result[0].Upi);
     $('#regcard').val(result[0].Card);
+    $('#PayType').val(result[0].Occupation);
 
-    //if (result[0].Cash != 0) {    $('#PayType').val(1)  }
-    //else if (result[0].Upi != 0) {$('#PayType').val(3)  }
-    //else if (result[0].Card != 0) { $('#PayType').val(4)}
-    //else { $('#PayType').val(2) }
+    // ✅ handles both single AND multiple files
+    var imgName = result[0].selectedImage || '';
+    $('#ImgName').val(imgName);
 
-    $('#PayType').val(result[0].Occupation)
+    // Reset display first
+    $('#myImg').hide();
+    $('#PdfLink').hide();
+    $('#filePreviewArea').html('').hide();
+    $('#fileCountBadge').hide().text('');
+
+    if (imgName != '') {
+        if (imgName.indexOf(',') > -1) {
+            // ── MULTIPLE FILES ──────────────────────────────────
+            var fileList = imgName.split(',');
+
+            // Show green badge
+            $('#fileCountBadge')
+                .text('📎 ' + fileList.length + ' file' +
+                    (fileList.length > 1 ? 's' : '') + ' saved')
+                .show();
+
+            // Show preview area (flex so thumbs wrap side by side)
+            var previewArea = document.getElementById('filePreviewArea');
+            previewArea.style.display = 'flex';
+            previewArea.style.flexWrap = 'wrap';
+            previewArea.style.alignContent = 'flex-start';
+
+            fileList.forEach(function (fname, idx) {
+                fname = fname.trim();
+                var fExt = fname.split('.').pop().toLowerCase();
+                var item = document.createElement('div');
+                item.style.cssText =
+                    'display:inline-block;margin:4px;text-align:center;font-size:11px;vertical-align:top;';
+
+                if (fExt === 'pdf') {
+                    item.innerHTML =
+                        '<a href="/ProjectImages/PatientImage/' + fname +
+                        '" target="_blank" style="text-decoration:none;color:#c00;display:block;">' +
+                        '<div style="width:60px;height:60px;background:#fff0f0;' +
+                        'border:1px solid #c00;border-radius:4px;' +
+                        'display:flex;align-items:center;justify-content:center;font-size:22px;">📄</div>' +
+                        '<small style="color:#c00;">File ' + (idx + 1) + '</small></a>';
+                } else {
+                    item.innerHTML =
+                        '<img src="/ProjectImages/PatientImage/' + fname +
+                        '?' + new Date().getTime() +
+                        '" style="width:60px;height:60px;object-fit:cover;' +
+                        'border:1px solid #ccc;border-radius:4px;cursor:pointer;"' +
+                        ' onclick="window.open(this.src,\'_blank\')">' +
+                        '<br><small>File ' + (idx + 1) + '</small>';
+                }
+                previewArea.appendChild(item);
+            });
+
+        } else {
+            // ── SINGLE FILE ─────────────────────────────────────
+            var singleExt = imgName.split('.').pop().toLowerCase();
+
+            // Show green badge for single file too
+            $('#fileCountBadge')
+                .text('📎 1 file saved')
+                .show();
+
+            if (singleExt === 'pdf') {
+                $('#PdfLink')
+                    .attr('href', '/ProjectImages/PatientImage/' + imgName)
+                    .attr('target', '_blank')
+                    .text('📄 View PDF Document')
+                    .show();
+            } else {
+                // Show as thumbnail in preview area (consistent with multi)
+                var previewArea = document.getElementById('filePreviewArea');
+                previewArea.style.display = 'flex';
+                previewArea.style.flexWrap = 'wrap';
+
+                var item = document.createElement('div');
+                item.style.cssText =
+                    'display:inline-block;margin:4px;text-align:center;font-size:11px;vertical-align:top;';
+                item.innerHTML =
+                    '<img src="/ProjectImages/PatientImage/' + imgName +
+                    '?' + new Date().getTime() +
+                    '" style="width:60px;height:60px;object-fit:cover;' +
+                    'border:1px solid #ccc;border-radius:4px;cursor:pointer;"' +
+                    ' onclick="window.open(this.src,\'_blank\')">' +
+                    '<br><small>File 1</small>';
+                previewArea.appendChild(item);
+            }
+        }
+    } else {
+        // No files — show placeholder
+        $('#myImg').attr('src', '/app-assets/img/NoImage.png').show();
+    }
 
 
-
-    var Ext = (result[0].selectedImage).split('.').pop();
-    CheckImgValid('myImg', result[0].RegId, Ext);
-
+   
     GetPatientAge();
 
-    if (fl == 0)                                  //Details Get
-    {
-        $('#btndelete,#btntoken,#printId,#btnsticker,#printpresId').show();
+    if (fl == 0) {
+        $('#btntoken,#printId,#btnsticker,#printpresId').show();
         $('#btnprint').prop('disabled', false);
         $('#PName').focus();
+
+        if (parseInt(ERPUserId) == 3) {
+            $('#btnsubmit').show();
+            $('#btndelete').show();
+            $('#btnclear').show();          // <-- admin can clear
+            $('#Entry .form-control').prop('readonly', false);
+            $('select').prop('disabled', false);
+            $("#RegSeries").prop("disabled", true);
+        } else {
+            $('#btnsubmit').hide();
+            $('#btndelete').hide();
+            $('#btnclear').hide();          // <-- non-admin cannot clear
+            $('#Entry .form-control').prop('readonly', true);
+            $('select').prop('disabled', true);
+            warningshow('You Do Not Have Permission To Edit This Record', 'PName');
+        }
     }
 
-    else if (fl == 1)                            //Revisit
-    {
-        $('#Searchcode').focus();
-        $('#btnRevisit').show();
-    }
     $("#btnprint,#btntoken,#printId,#btnsticker,#btnsticker,#printpresId").show();
+
     createQRCode();
     generatebarcode();
-    /* anu */
-    $('#Entry').on('input change', function () {
+
+    $('#Entry').off('input change').on('input change', function () {
         if ($(this).val() != '') {
             $('#btnprint').prop('disabled', false);
-        }
-        else {
+        } else {
             $('#btnprint').prop('disabled', true);
         }
     });
-    /*  anu*/
 }
 
-function CheckImgValid(Id, RegId, Ext) {
-    var d = new Date();
-    $.ajax({
-        url: "../ProjectImages/PatientImage/" + RegId + ".jpeg",
-        type: 'HEAD',
-        error: function () {
-            $('#' + Id).attr('src', "/app-assets/img/NoImage.png");
-        },
-        success: function () {
-            $('#' + Id).attr('src', "../ProjectImages/PatientImage/" + RegId + ".jpeg?" + d.getSeconds());
-        }
-    });
-}
-//Age Calculation
+
 function GetPatientAge() {
     $('#Age,#Age1,#Age2').val('');
-    var yearString = ""; var monthString = ""; var dayString = "";
 
     var dateString = document.getElementById("PDOB").value;
 
+    // ✅ ADD THIS CHECK - exit if empty
+    if (!dateString || dateString.trim() === '') return;
+
+    var yearString = ""; var monthString = ""; var dayString = "";
     var age = AgeCalculation(dateString);
 
-    if (age.years > 1) yearString = " Years";
-    else yearString = " Year";
-    if (age.months > 1) monthString = " Months";
-    else monthString = " Month";
-    if (age.days > 1) dayString = " Days";
-    else dayString = " Day";
+    if (age.years > 1) yearString = " Years"; else yearString = " Year";
+    if (age.months > 1) monthString = " Months"; else monthString = " Month";
+    if (age.days > 1) dayString = " Days"; else dayString = " Day";
 
     if (age.years > 0) { $('#Age').val(age.years + yearString); }
     if (age.months > 0) { $('#Age1').val(age.months + monthString); }
     if (age.days > 0) { $('#Age2').val(age.days + dayString); }
 
-    if (dateString == CurDate) {
-        $('#Age2').val('0 Day');
-    }
+    if (dateString == CurDate) { $('#Age2').val(''); }
 }
 
 
-function validate(file) {
-    var ext = file.split(".");
-    ext = ext[ext.length - 1].toLowerCase().trim(); 
-    var arrayExtensions = ["jpg", "jpeg", "png", "bmp", "gif", "jfif", "tiff", "webp"];
-    if (arrayExtensions.indexOf(ext) == -1) {
-        warningshow("Wrong extension type.");
-        $("#selectedImage").val("");
-    }
-}
-//function fnImageSave(imageName, RegId, sts) {
 
-//    var formData = new FormData();
-//    var totalFiles = document.getElementById("selectedImage").files.length;
-//    var browsedFile = document.getElementById("selectedImage").files[0];
-//    var ImageId = RegId;
-//    if ((imageName != "" && totalFiles != 0)) {
-//        var Exten = $("#selectedImage").get(0).files[0].name.split('.').pop();
-//        if (browsedFile.type.match('image.*')) {
-//            formData.append("FileUpload", browsedFile);
-//            formData.append("ImageName", RegId);
-//            formData.append("Exten", Exten);
-//            formData.append("UniqueId", ImageId);
-//            $.ajax({
-//                type: "POST",
-//                url: '/Master/UploadPatientImage',
-//                data: formData,
-//                dataType: "html",
-//                contentType: false,
-//                processData: false,
-//                success: function (result) {
-
-//                }
-//            });
-//        }
-//    }
-//    else {
-//        return;
-//    }
-
-//}
 
 function fnImageSave(ImageName, RegId, sts) {
-    var file = document.getElementById('selectedImage').files[0];
+    var filesToUpload = selectedFilesList.slice(0);
+    if (!filesToUpload || filesToUpload.length === 0) return;
 
-    // If no file selected, don't try to save
-    if (!file) {
-        console.log("No image selected to save");
-        return;
+    // ImageName is like "file_1716700000_0.jpeg,file_1716700000_1.jpeg"
+    var nameList = ImageName ? ImageName.split(',') : [];
+
+    for (var i = 0; i < filesToUpload.length; i++) {
+        // Get the name we already built (e.g. file_1716700000_0.jpeg)
+        // SP will rename file→RevisitId, so we upload with this exact name
+        var plannedName = nameList[i] ? nameList[i].trim() : null;
+        uploadSingleFile(filesToUpload[i], RegId, i, plannedName);
     }
+}
 
-    // Check if the file is an image
-    if (!file.type.match('image.*')) {
-        console.log("Selected file is not an image");
-        return;
-    }
-
-    // Get file extension
+// New helper function - uploads ONE file
+function uploadSingleFile(file, RegId, index, plannedName) {
     var ext = file.name.split('.').pop().toLowerCase();
 
-    // If already JPEG/JPG - send directly without canvas conversion (faster)
-    if (ext === 'jpeg' || ext === 'jpg') {
-        var formData = new FormData();
-        formData.append("FileUpload", file, RegId + ".jpeg");
+    // Use the plannedName from SaveAndUpdate (has timestamp in it)
+    // e.g. "file_1716700000_0.jpeg"
+    // SP will later rename file→RevisitId when saving to DB
+    var saveName = plannedName
+        ? plannedName
+        : ('file_' + Math.floor(Date.now() / 1000) + '_' + index + '.' + (ext === 'pdf' ? 'pdf' : 'jpeg'));
+
+    var formData = new FormData();
+
+    if (ext === 'jpeg' || ext === 'jpg' || ext === 'pdf') {
+        formData.append("FileUpload", file, saveName);
         formData.append("ImageName", RegId);
-        formData.append("Exten", "jpeg");
+        formData.append("Exten", ext === 'pdf' ? 'pdf' : 'jpeg');
         formData.append("UniqueId", RegId);
+        formData.append("SlotIndex", index); // NEW - tells server slot#
+
         $.ajax({
             type: "POST",
             url: "/Master/UploadPatientImage",
@@ -924,61 +1185,42 @@ function fnImageSave(ImageName, RegId, sts) {
             contentType: false,
             processData: false,
             success: function () {
-                console.log("JPEG image saved successfully for RegId: " + RegId);
-                var d = new Date();
-                $('#myImg').attr('src', "../ProjectImages/PatientImage/" + RegId + ".jpeg?" + d.getSeconds());
-            },
-            error: function (xhr, status, error) {
-                console.log("Upload failed: " + error);
+                console.log("Saved: " + saveName);
             }
         });
-        return; // Stop here - no canvas needed
-    }
-
-    // For PNG, BMP, GIF, etc. - convert to JPEG using canvas
-    var reader = new FileReader();
-    reader.onload = function (e) {
-        var img = new Image();
-        img.onload = function () {
-            // Create canvas element
-            var canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-
-            // Draw image on canvas with white background (handles PNG transparency)
-            var ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(img, 0, 0);
-
-            // Convert canvas to JPEG blob with 0.92 quality
-            canvas.toBlob(function (blob) {
-                var formData = new FormData();
-                formData.append("FileUpload", blob, RegId + ".jpeg");
-                formData.append("ImageName", RegId);
-                formData.append("Exten", "jpeg");
-                formData.append("UniqueId", RegId);
-
-                $.ajax({
-                    type: "POST",
-                    url: "/Master/UploadPatientImage",
-                    data: formData,
-                    contentType: false,
-                    processData: false,
-                    success: function () {
-                        console.log("Image converted and saved as JPEG for RegId: " + RegId);
-                        var d = new Date();
-                        $('#myImg').attr('src', "../ProjectImages/PatientImage/" + RegId + ".jpeg?" + d.getSeconds());
-                    },
-                    error: function (xhr, status, error) {
-                        console.log("Upload failed: " + error);
-                    }
-                });
-            }, 'image/jpeg', 0.92);
+    } else {
+        // PNG/BMP → convert to JPEG first
+        var reader = new FileReader();
+        reader.onload = function (e) {
+            var img = new Image();
+            img.onload = function () {
+                var canvas = document.createElement('canvas');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                var ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+                canvas.toBlob(function (blob) {
+                    var fd = new FormData();
+                    fd.append("FileUpload", blob, saveName);
+                    fd.append("ImageName", RegId);
+                    fd.append("Exten", "jpeg");
+                    fd.append("UniqueId", RegId);
+                    fd.append("SlotIndex", index);
+                    $.ajax({
+                        type: "POST",
+                        url: "/Master/UploadPatientImage",
+                        data: fd,
+                        contentType: false,
+                        processData: false
+                    });
+                }, 'image/jpeg', 0.92);
+            };
+            img.src = e.target.result;
         };
-        img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
+        reader.readAsDataURL(file);
+    }
 }
 function ShowPrintAlerts(Status, RegId) {
     if (Status == 1) {
@@ -1069,7 +1311,7 @@ function PrintRegistration() {
 
     var Rowlen = 0; var Rowcount = 5; var TotalAmount = 0;
 
-    var TotalAmount = parseFloat($("#RegFee").val() || 0) + parseFloat($("#ConsultFee").val() || 0)
+    var TotalAmount = parseFloat($("#RegFee").val() || 0) + parseFloat($("#ConsultFee").val() || DDCONFEE || 0)
 
     var AmountinWords = convertNumberToWords(TotalAmount);
     var myWindow = window.open("", "", "width=1500,height=1500");
@@ -1098,9 +1340,9 @@ function PrintRegistration() {
         Rowlen++
         myWindow.document.write('<tr><td style="font-family:tahoma;">' + Rowlen + '</td> <td  style="font-family:tahoma;"colspan=7>Registration Fees</td><td style="font-family:tahoma;" align=right>' + addCommas(parseFloat($("#RegFee").val() || 0).toFixed(Decimal)) + '</td></tr>');
     }
-    if (parseFloat($("#ConsultFee").val() || 0) > 0) {
+    if (parseFloat($("#ConsultFee").val() || DDCONFEE || 0) > 0) {
         Rowlen++
-        myWindow.document.write('<tr><td style="font-family:tahoma;">' + Rowlen + '</td><td  style="font-family:tahoma;"colspan=7>Consultation Fees</td><td style="font-family:tahoma;" align=right>' + addCommas(parseFloat($("#ConsultFee").val() || 0).toFixed(Decimal)) + '</td></tr>');
+        myWindow.document.write('<tr><td style="font-family:tahoma;">' + Rowlen + '</td><td style="font-family:tahoma;"colspan=7>Consultation Fees</td><td style="font-family:tahoma;" align=right>' + addCommas(parseFloat($("#ConsultFee").val() || DDCONFEE || 0).toFixed(Decimal)) + '</td></tr>');
     }
 
     for (var i = 1; i < Rowcount - Rowlen; i++) {
@@ -1109,8 +1351,7 @@ function PrintRegistration() {
     myWindow.document.write('</table>');
 
     myWindow.document.write('<table><tr><td></td><td> ');
-    var myTag = $('#Doctor').find('option:selected').attr('tokenprefix');
-    myWindow.document.write('<table width=100%><tr height=50px> <td style="font-family:tahoma;font-size: 20px;font-weight:bold;color:#989898" width=100%> <center>TOKEN#</center></td></tr> <tr> <td style="font-family:tahoma;font-size: 25px;font-weight:bold;border:5px solid #989898" width=100%> <center>' + myTag + '-' + $('#TokenNo').val() + '</center></td ></tr> </table> ');
+   
     myWindow.document.write(' </td ><td width=30%></td></tr ></table > ');
 
     myWindow.document.write('<table  width=100%>');
@@ -1122,8 +1363,8 @@ function PrintRegistration() {
         myWindow.document.write('<tr><td style="font-family:tahoma;font-width:bold">' + AmountinWords + 'Only' + '</td><td style="font-weight: bold;font-size: 20px;font-family:tahoma;" align=right>Net Total  :</td><td style="font-weight: bold;font-size: 20px;font-family:tahoma;" align=right >' + addCommas(parseFloat(TotalAmount).toFixed(Decimal)) + '</td></tr>');
     }
 
-    myWindow.document.write('<table style="font-family:tahoma;border-style: double;border-radious:5px;font-size:12px;font-weight: bold;" width=100%><tr><td align=center>SPECIALITY CONSULTATION, CASUALITY, PHARMACY, LABORATORY, ECG</td></tr><tr><td align=center>FOR OP BOOKING CALL-' + window.CompanySettingsArray.PhoneNo + '</td></tr></table>');
-    myWindow.document.write('<tr><td>&#160;</td></tr>');
+    //myWindow.document.write('<table style="font-family:tahoma;border-style: double;border-radious:5px;font-size:12px;font-weight: bold;" width=100%><tr><td align=center>SPECIALITY CONSULTATION, CASUALITY, PHARMACY, LABORATORY, ECG</td></tr><tr><td align=center>FOR OP BOOKING CALL-' + window.CompanySettingsArray.PhoneNo + '</td></tr></table>');
+    //myWindow.document.write('<tr><td>&#160;</td></tr>');
 
     //  myWindow.document.write('<table style="font-family:tahoma" width=100%><tr><td align=center> *****Thanks for Visiting us*****</td></tr></table>');
     //myWindow.document.write('</table>');
@@ -1479,7 +1720,7 @@ function ShowAppointmentlist(result) {
     $("#tblAppointments tbody").empty();
     var EmptyFlag = 0;
     LayouEOD = $('#LayouEOD').text();
-    var responseText = "<table width=100%><thead><tr><th align=center>Sl#</th><th>Name</th><th>Doctor</th><th>Date</th><th>Time</th><th>Mob.No</th>  <th>Tok#</th>  <th>Edit</th></tr></thead><tbody>";
+    var responseText = "<table width=100%><thead><tr><th align=center>Sl#</th><th>Name</th><th>Doctor</th><th>Date</th><th>Time</th><th>Mob.No</th><th>Tok#</th><th>Edit</th></tr></thead><tbody>";
     var slno = 0;
     for (var i = 0; i < result.length; i++) {
         if (result[i].LastName == '' && result[i].Status1 == 0 && result[i].AppointmentDate == LayouEOD) {
@@ -1491,26 +1732,32 @@ function ShowAppointmentlist(result) {
                 + '</td><td>' + result[i].AppointmentDate
                 + '</td><td>' + result[i].AppointmentTime
                 + '</td><td>' + result[i].Contact
-
                 + '</td><td>' + result[i].Branch
-
-                + '</td><td>  <button type="button" style="width:100px"  class="btn btn-primary btn-min-width mr-1 mb-1" onclick="GetAppointment(' + result[i].AppointmentId + ',' + result[i].Branch + ')">Apply</button>'
+                + '</td><td><button type="button" style="width:100px" class="btn btn-primary btn-min-width mr-1 mb-1" onclick="GetAppointment(' + result[i].AppointmentId + ',' + result[i].Branch + ')">Apply</button>'
                 + '</td></tr>';
         }
     }
-
     $('#tblAppointments').html(responseText + '</tbody></table>');
     if (EmptyFlag == 0) {
-        $('#tblAppointments').html('<table><tbody><tr><td  align=center>NO APPOINMENT DATA</td></tr></tbody></table>');
+        $('#tblAppointments').html('<table><tbody><tr><td align=center>NO APPOINMENT DATA</td></tr></tbody></table>');
     }
 }
 
-
-
-function ShowAppointmentGet(result, fl) {
+function ShowAppointmentGet(result) {
     $('#Appointmentpp').modal('hide');
     $('#Entry').show();
     $('#listing').hide();
+
+    // ✅ Reset - treat appointment as NEW patient entry
+    IsEditMode = false;
+    $('#RegId').val(0);
+    $('#ImgName').val('');
+    selectedFilesList = [];
+    $('#filePreviewArea').html('').hide();
+    $('#fileCountBadge').hide().text('');
+    $('#myImg').show().attr('src', '../app-assets/img/NoImage.png');
+    $('#PdfLink').hide();
+
     if (result[0].Status == 1)
         $('#select_status').prop('checked', true);
     else
@@ -1523,4 +1770,6 @@ function ShowAppointmentGet(result, fl) {
     $('#EmailId').val(result[0].Email);
     $('#MobileNo').val(result[0].Contact);
     $('#Doctor').val(result[0].DoctorId);
+
+    GetPatientAge();
 }

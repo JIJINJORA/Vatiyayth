@@ -14,6 +14,7 @@ using System.Net;
 using System.Text;
 using iTextSharp.text;
 using iTextSharp.text.pdf;
+using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace EUMI_ERP.Controllers
 {
@@ -119,7 +120,7 @@ namespace EUMI_ERP.Controllers
         {
             return View();
         }
-        public ActionResult ProcedureBill() 
+        public ActionResult ProcedureBill()
         {
             return View();
         }
@@ -177,45 +178,110 @@ namespace EUMI_ERP.Controllers
             return View();
         }
 
-        
+
         public ActionResult transbill()
         {
             return View();
         }
 
+        [HttpPost]
+        public JsonResult DeleteRevisitFile(long RevisitId, string FileName, int UserId)
+        {
+            if (UserId != 3)
+            {
+                return Json(new { success = false, message = "You do not have permission to delete files." });
+            }
 
-        //[HttpPost]
-        //public void UploadPatientImageRevisit()
-        //{
+            ReVisitModel obj = new ReVisitModel();
 
-        //    foreach (string upload in Request.Files)
-        //    {
-        //        string filename = Path.GetFileName(Request.Files[upload].FileName);
-        //        string strImageName = Request.Form["ImageName"];
-        //        string Exten = Request.Form["Exten"];
+            
+            try
+            {
+                if (RevisitId <= 0 || string.IsNullOrWhiteSpace(FileName))
+                    return Json(new { success = false, message = "Invalid request" });
 
-        //        string path1 = System.IO.Path.Combine(Server.MapPath(@"~/ProjectImages/PatientImage/"), strImageName + "." + Exten);
+                string folder = Server.MapPath(@"~/ProjectImages/PatientImage/");
+                string path = System.IO.Path.Combine(folder, FileName.Trim());
+                if (System.IO.File.Exists(path))
+                {
+                    System.IO.File.Delete(path);
+                }
 
-        //        //string path1 = System.IO.Path.Combine(Server.MapPath(@"~/ProjectImages/DocumentUploads/" + Request.Form["UniqueId"] + "/"), strImageName + ".png");
+                DataSet dsGet = obj.HMS_RevisitImageNameGet(RevisitId, dbName);
+                if (dsGet == null)
+                    return Json(new { success = false, message = "Could not read current ImageName" });
 
-        //        Request.Files[upload].SaveAs(path1);
-        //        //  strFileName = ProductId + ".png";
-        //    }
-        //}
+                string current = "";
+                if (dsGet.Tables.Count > 0 && dsGet.Tables[0].Rows.Count > 0)
+                    current = dsGet.Tables[0].Rows[0]["ImageName"].ToString();
+
+                var remaining = current.Split(',')
+                                        .Select(f => f.Trim())
+                                        .Where(f => f.Length > 0 && !f.Equals(FileName.Trim(), StringComparison.OrdinalIgnoreCase))
+                                        .ToList();
+                string newImageName = string.Join(",", remaining);
+
+                DataSet dsUpdate = obj.HMS_RevisitImageNameUpdate(RevisitId, newImageName, dbName);
+                if (dsUpdate == null)
+                    return Json(new { success = false, message = "ImageName update failed" });
+
+                return Json(new { success = true, imageName = newImageName });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Message  :" + ex.Message + "+" + ex.StackTrace);
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet]
+        public JsonResult GetRevisitImageFiles(int revisitId)
+        {
+            var folder = Server.MapPath(@"~/ProjectImages/PatientImage/");
+            var files = new List<string>();
+
+            if (Directory.Exists(folder))
+            {
+                // Scan for files starting with revisitId (no REV prefix)
+                var allFiles = Directory.GetFiles(folder, revisitId + "_*")
+                                        .Select(f => Path.GetFileName(f))
+                                        .ToList();
+                files = allFiles;
+            }
+
+            return Json(new { files = files }, JsonRequestBehavior.AllowGet);
+        }
 
         [HttpPost]
         public void UploadPatientImageRevisit()
         {
             foreach (string upload in Request.Files)
             {
-                string filename = Path.GetFileName(Request.Files[upload].FileName);
                 string strImageName = Request.Form["ImageName"];
+                string folder = Server.MapPath(@"~/ProjectImages/PatientImage/");
+                if (!Directory.Exists(folder))
+                    Directory.CreateDirectory(folder);
 
-                string path1 = System.IO.Path.Combine(Server.MapPath(@"~/ProjectImages/PatientImage/"),strImageName + ".jpeg");
+                string originalName = Request.Files[upload].FileName;
+                int underscorePos = originalName.IndexOf('_');
+                string fileName;
 
-                Request.Files[upload].SaveAs(path1);
+                if (underscorePos >= 0)
+                {
+                    string tail = originalName.Substring(underscorePos);
+                    // NO REV prefix — save as 1007_timestamp_0.jpeg
+                    fileName = strImageName + tail;
+                }
+                else
+                {
+                    fileName = originalName;
+                }
+
+                string path = System.IO.Path.Combine(folder, fileName);
+                Request.Files[upload].SaveAs(path);
             }
         }
+
         //////////////////////Revisit Controller//////////////////////
 
         ////insert
@@ -332,7 +398,7 @@ namespace EUMI_ERP.Controllers
 
 
         public ActionResult HMS_sentresultemail(ReVisitModel ReVisitModel)
-            {
+        {
             ReVisitModel obj = new ReVisitModel();
             List<ReVisitModel> oList = new List<ReVisitModel>();
             try
@@ -428,7 +494,7 @@ namespace EUMI_ERP.Controllers
         }
 
 
-          public ActionResult Refertootherdoctor(ReVisitModel ReVisitModel)
+        public ActionResult Refertootherdoctor(ReVisitModel ReVisitModel)
         {
             ReVisitModel obj = new ReVisitModel();
             List<ReVisitModel> oList = new List<ReVisitModel>();
@@ -463,6 +529,9 @@ namespace EUMI_ERP.Controllers
 
         public ActionResult RevisitInsertandUpdate(ReVisitModel ReVisitModel)
         {
+            // ✅ ADD THESE TWO LINES to ensure values are explicitly read
+            ReVisitModel.ImageName = Request.Form["ImageName"] ?? "";
+            ReVisitModel.ReplaceImages = Convert.ToInt32(Request.Form["ReplaceImages"] ?? "0");
             ReVisitModel obj = new ReVisitModel();
             List<ReVisitModel> oList = new List<ReVisitModel>();
             try
@@ -502,7 +571,7 @@ namespace EUMI_ERP.Controllers
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     ReVisitModel MModels = new ReVisitModel();
-                 
+
                     MModels.OPNumber = row["PRegNo"].ToString();
                     MModels.RevisitId = Convert.ToInt32(row["OPVisit"].ToString());
                     MModels.Shift = row["vaccinename"].ToString();
@@ -537,12 +606,12 @@ namespace EUMI_ERP.Controllers
                     MModels.BillNo = Convert.ToInt32(row["BillNo"].ToString());
                     MModels.IPNo = Convert.ToInt32(row["IPNo"].ToString());
                     MModels.CYear = Convert.ToInt32(row["CYear"].ToString());
-                    MModels.PRBillNo= Convert.ToInt32(row["PRBillNo"].ToString());
-                    MModels.IPBillNo = Convert.ToInt32(row["IPBillNo"].ToString()); 
-                    MModels.CaseSheetNo= Convert.ToInt32(row["CaseSheetNo"].ToString());
+                    MModels.PRBillNo = Convert.ToInt32(row["PRBillNo"].ToString());
+                    MModels.IPBillNo = Convert.ToInt32(row["IPBillNo"].ToString());
+                    MModels.CaseSheetNo = Convert.ToInt32(row["CaseSheetNo"].ToString());
                     MModels.PurCorrection = Convert.ToInt32(row["PurCorrection"].ToString());
-                    MModels.DischargeNo= Convert.ToInt32(row["DischargeNo"].ToString());
-                    oList.Add(MModels);  
+                    MModels.DischargeNo = Convert.ToInt32(row["DischargeNo"].ToString());
+                    oList.Add(MModels);
                 }
 
             }
@@ -614,7 +683,7 @@ namespace EUMI_ERP.Controllers
                 dsDataSet = obj.HMS_PatientSearch(ReVisitModel, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
-                   
+
 
                     ReVisitModel MModels = new ReVisitModel();
                     MModels.PatientId = Convert.ToInt32(row["RegId"].ToString());
@@ -716,7 +785,7 @@ namespace EUMI_ERP.Controllers
             return Json(oList, JsonRequestBehavior.AllowGet);
 
         }
-        
+
 
         public ActionResult HMS_PatientSearchGet(ReVisitModel HMSSerialModel)
         {
@@ -770,59 +839,67 @@ namespace EUMI_ERP.Controllers
             {
                 DataSet dsDataSet = new DataSet();
                 dsDataSet = obj.HMS_RevisitGetandGets(HMSSerialModel, dbName);
-                foreach (DataRow row in dsDataSet.Tables[0].Rows)
+
+                // SAFETY: check dataset is not null and has rows
+                if (dsDataSet != null && dsDataSet.Tables.Count > 0)
                 {
-                    ReVisitModel MModels = new ReVisitModel();
-                    MModels.RevId = Convert.ToInt32(row["PId"].ToString());
-                    MModels.RevisitId = Convert.ToInt32(row["Revisit_Id"].ToString());
-                    MModels.PatientId = Convert.ToInt32(row["RegId"].ToString());
-                    MModels.OPNumber = row["RegNo"].ToString();
-                    MModels.PatientName = row["PName"].ToString();
-                    MModels.DoctorName = row["DoctorName"].ToString();
-                    MModels.DoctorId = Convert.ToInt32(row["Doctor_Id"].ToString());
-                    MModels.VisitFees = Convert.ToDecimal(row["Visiting_Fee"].ToString());
-                    MModels.ConsultFees = Convert.ToDecimal(row["Consult_Fee"].ToString());
-                    MModels.OtherFees = Convert.ToDecimal(row["Other_Fee"].ToString());
-                    MModels.Shift = row["Shift"].ToString();
-                    MModels.ShiftName = row["ShiftName"].ToString();
-                    MModels.TokenNumber = row["TokenNumber"].ToString();
-                    MModels.Gender = row["PGender"].ToString();
-                    MModels.DOB = row["PDOB"].ToString();
-                    MModels.Contact = row["MobileNo"].ToString();
-                    MModels.AadharNo = row["AdharNo"].ToString();
-                    MModels.HealthCard = row["HealthCardNo"].ToString();
-                    MModels.Flag = Convert.ToInt32(row["STYPE"].ToString());
-                    MModels.RevisitDate = row["VisitingDate"].ToString();
-                    MModels.Add1 = row["Address1"].ToString();
-                    MModels.Height = row["Height"].ToString();
-                    MModels.Weight = row["Weight"].ToString();
-                    MModels.BP = row["BP"].ToString();
-                    MModels.Temperature = row["Temperature"].ToString();
-                    MModels.Sugar = row["Sugar"].ToString();
-                    MModels.Type = row["Type"].ToString();
+                    foreach (DataRow row in dsDataSet.Tables[0].Rows)
+                    {
+                        ReVisitModel MModels = new ReVisitModel();
+                        MModels.RevId = Convert.ToInt32(row["PId"].ToString());
+                        MModels.RevisitId = Convert.ToInt32(row["Revisit_Id"].ToString());
+                        MModels.PatientId = Convert.ToInt32(row["RegId"].ToString());
+                        MModels.OPNumber = row["RegNo"].ToString();
+                        MModels.PatientName = row["PName"].ToString();
+                        MModels.IPNumber = row["IP_Number"] == DBNull.Value ||
+                                           string.IsNullOrWhiteSpace(row["IP_Number"].ToString())
+                                           ? 0
+                                           : Convert.ToInt64(row["IP_Number"]);
+                        MModels.DoctorName = row["DoctorName"].ToString();
+                        MModels.DoctorId = Convert.ToInt32(row["Doctor_Id"].ToString());
+                        MModels.VisitFees = Convert.ToDecimal(row["Visiting_Fee"].ToString());
+                        MModels.ConsultFees = Convert.ToDecimal(row["Consult_Fee"].ToString());
+                        MModels.OtherFees = Convert.ToDecimal(row["Other_Fee"].ToString());
+                        MModels.Shift = row["Shift"].ToString();
+                        MModels.ShiftName = row["ShiftName"].ToString();
+                        MModels.TokenNumber = row["TokenNumber"].ToString();
+                        MModels.Gender = row["PGender"].ToString();
+                        MModels.DOB = row["PDOB"].ToString();
+                        MModels.Contact = row["MobileNo"].ToString();
+                        MModels.AadharNo = row["AdharNo"].ToString();
+                        MModels.HealthCard = row["HealthCardNo"].ToString();
+                        MModels.Flag = Convert.ToInt32(row["STYPE"].ToString());
+                        MModels.RevisitDate = row["VisitingDate"].ToString();
+                        MModels.RegDate = row["RegDate"].ToString();
+                        MModels.Add1 = row["Address1"].ToString();
+                        MModels.Height = row["Height"].ToString();
+                        MModels.Weight = row["Weight"].ToString();
+                        MModels.BP = row["BP"].ToString();
+                        MModels.Temperature = row["Temperature"].ToString();
+                        MModels.Sugar = row["Sugar"].ToString();
+                        MModels.Type = row["Type"].ToString();
+                        MModels.Cash = Convert.ToDecimal(row["Cash"].ToString());
+                        MModels.Upi = Convert.ToDecimal(row["Upi"].ToString());
+                        MModels.Card = Convert.ToDecimal(row["Card"].ToString());
+                        MModels.ImageName = dsDataSet.Tables[0].Columns.Contains("ImageName")
+                                            && row["ImageName"] != DBNull.Value
+                                            ? row["ImageName"].ToString()
 
+                                            : "";
 
-
-                    MModels.Cash = Convert.ToDecimal(row["Cash"].ToString());
-                    MModels.Upi = Convert.ToDecimal(row["Upi"].ToString());
-                    MModels.Card = Convert.ToDecimal(row["Card"].ToString());
-
-                    oList.Add(MModels);
-
-                   
+                        MModels.VisitType = row.Table.Columns.Contains("VisitType") && row["VisitType"] != DBNull.Value
+                    ? row["VisitType"].ToString() : "";
+                        oList.Add(MModels);
+                    }
                 }
-
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Message  :" + ex.Message + "+" + ex.StackTrace);
+                // Change this line temporarily to return the error
+                return Json(new { error = ex.Message, stack = ex.StackTrace },
+                            JsonRequestBehavior.AllowGet);
             }
-
-           // return Json(new { oList, success = true }, JsonRequestBehavior.AllowGet);
-
             return new JsonResult() { Data = oList, MaxJsonLength = 86753090, };
-
-
         }
         public ActionResult HMSPreVisitDetailGets(ReVisitModel HMSSerialModel)
         {
@@ -846,6 +923,9 @@ namespace EUMI_ERP.Controllers
                     MModels.ConsultFees = Convert.ToDecimal(row["Consult_Fee"].ToString());
                     MModels.OtherFees = Convert.ToDecimal(row["Other_Fee"].ToString());
                     MModels.Status = row["UserName"].ToString();
+                    MModels.ImageName = row.Table.Columns.Contains("ImageName")
+                    && row["ImageName"] != DBNull.Value
+                    ? row["ImageName"].ToString() : "";
                     oList.Add(MModels);
                 }
 
@@ -859,8 +939,8 @@ namespace EUMI_ERP.Controllers
 
         }
 
-        
-            public ActionResult ScanStatusUpdate(ReVisitModel HMSSerialModel)
+
+        public ActionResult ScanStatusUpdate(ReVisitModel HMSSerialModel)
         {
             ReVisitModel obj = new ReVisitModel();
             List<ReVisitModel> oList = new List<ReVisitModel>();
@@ -873,7 +953,7 @@ namespace EUMI_ERP.Controllers
                     ReVisitModel MModels = new ReVisitModel();
 
                     MModels.Status = row["flag"].ToString();
-                
+
                     oList.Add(MModels);
                 }
 
@@ -888,7 +968,7 @@ namespace EUMI_ERP.Controllers
         }
 
 
-        
+
 
         public ActionResult HMS_DoctorFeegetsfromrevisit(ReVisitModel HMSSerialModel)
         {
@@ -964,7 +1044,7 @@ namespace EUMI_ERP.Controllers
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     ReVisitModel MModels = new ReVisitModel();
-                    
+
                     MModels.DoctorName = row["Name"].ToString();
                     MModels.DoctorId = Convert.ToInt32(row["DocId"].ToString());
                     MModels.ConsultFees = Convert.ToDecimal(row["Consultancy"].ToString());
@@ -1049,9 +1129,9 @@ namespace EUMI_ERP.Controllers
                     obj.TATime = details.TATime;
 
                     dt.Rows.Add
-                    (obj.TestId, obj.TestName, obj.Rate, obj.SpRate, obj.VSpRate,obj.OutsideRate,
+                    (obj.TestId, obj.TestName, obj.Rate, obj.SpRate, obj.VSpRate, obj.OutsideRate,
                     obj.MedDept, obj.SubDivision, obj.SubTestId, obj.SubDiv, obj.StdUnit, obj.NormalValue,
-                    obj.MinValue,obj.MaxValue,obj.Notes, obj.DeptId, obj.UserId, obj.DelFlag,obj.EXRate,obj.Status, obj.MethodId, obj.SampleTypeId, obj.TATime);
+                    obj.MinValue, obj.MaxValue, obj.Notes, obj.DeptId, obj.UserId, obj.DelFlag, obj.EXRate, obj.Status, obj.MethodId, obj.SampleTypeId, obj.TATime);
                 }
 
                 dsDataSet = obj.Hms_TestInsertandUpdate(dt, dbName);
@@ -1184,19 +1264,19 @@ namespace EUMI_ERP.Controllers
                 {
                     ReVisitModel MModels = new ReVisitModel();
                     MModels.RevId = Convert.ToInt32(row["PId"].ToString());
-                    MModels.RevisitId = Convert.ToInt32(row["Revisit_Id"].ToString());                  
+                    MModels.RevisitId = Convert.ToInt32(row["Revisit_Id"].ToString());
                     MModels.OPNumber = row["OP_Number"].ToString();
-                    MModels.PatientName = row["PName"].ToString();                  
+                    MModels.PatientName = row["PName"].ToString();
                     MModels.TokenNumber = row["TokenNumber"].ToString();
-                    MModels.Gender = row["PGender"].ToString();                    
+                    MModels.Gender = row["PGender"].ToString();
                     MModels.Occupation = row["ProcedureName"].ToString();
                     MModels.RegDate = row["VisitingDate"].ToString();
                     MModels.Age = row["Age"].ToString();
 
 
 
-                   // MModels.DoctorName = row["Dname"].ToString();//prescribe by
-                   // MModels.Height = row["ProcedureId"].ToString();
+                    // MModels.DoctorName = row["Dname"].ToString();//prescribe by
+                    // MModels.Height = row["ProcedureId"].ToString();
 
 
                     oList.Add(MModels);
@@ -1309,11 +1389,11 @@ namespace EUMI_ERP.Controllers
                     MModels.SendSMS = row["SendSMS"].ToString();
                     MModels.SpecialFees = row["SpecialFees"].ToString();
                     MModels.LastVisit = row["Birthweight"].ToString();
-                    MModels.Fname= row["Fathersname"].ToString();
+                    MModels.Fname = row["Fathersname"].ToString();
                     MModels.Foccupation = row["FatherOccupation"].ToString();
                     MModels.Moccupation = row["MotherOccupation"].ToString();
                     MModels.Mname = row["Mothersname"].ToString();
-                  
+
                     oList.Add(MModels);
                 }
 
@@ -1327,9 +1407,9 @@ namespace EUMI_ERP.Controllers
 
         }
 
-        
 
-             public ActionResult HMS_LabBillGetsQuee(LabResult LabResult)
+
+        public ActionResult HMS_LabBillGetsQuee(LabResult LabResult)
         {
             LabResult obj = new LabResult();
             List<LabResult> oList = new List<LabResult>();
@@ -1387,7 +1467,7 @@ namespace EUMI_ERP.Controllers
                     MModels.Flag = Convert.ToInt32(row["RESULTED"].ToString());
                     MModels.OPNumber = Convert.ToInt32(row["OpNo"].ToString());
                     MModels.IPNumber = Convert.ToInt32(row["IpNo"].ToString());
-                    MModels.PType =row["Type"].ToString();
+                    MModels.PType = row["Type"].ToString();
 
                     oList.Add(MModels);
                 }
@@ -1521,7 +1601,7 @@ namespace EUMI_ERP.Controllers
                     obj.SubTestId = details.SubTestId;
                     obj.TestName = details.TestName;
                     obj.Result = details.Result;
-                    obj.DeptId = details.DeptId;                   
+                    obj.DeptId = details.DeptId;
                     obj.UserId = details.UserId;
                     obj.DelFlag = details.DelFlag;
                     obj.Flag = details.Flag;
@@ -1845,7 +1925,7 @@ namespace EUMI_ERP.Controllers
                     obj.TestId = details.TestId;
                     obj.Department = details.Department;
                     obj.PQty = details.PQty;
-                    obj.PRate = details.PRate; 
+                    obj.PRate = details.PRate;
                     obj.TestAmount = details.TestAmount;
                     obj.RateType = details.RateType;
                     obj.UserId = details.UserId;
@@ -1890,7 +1970,7 @@ namespace EUMI_ERP.Controllers
                 dsDataSet = obj.HMS_BillNoSearch(LabBill, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
-                    LabBill MModels = new LabBill(); 
+                    LabBill MModels = new LabBill();
                     MModels.BillNo = Convert.ToInt32(row["BillNo"].ToString());
                     MModels.BillDate = row["BillDate"].ToString();
                     MModels.BillYear = Convert.ToInt32(row["BillYear"].ToString());
@@ -1908,9 +1988,9 @@ namespace EUMI_ERP.Controllers
             return Json(oList, JsonRequestBehavior.AllowGet);
         }
 
-        
 
-             [HttpPost]
+
+        [HttpPost]
         public ActionResult HMS_CasualityAdviceGets(LabBill LabBill)
         {
             LabBill obj = new LabBill();
@@ -1991,8 +2071,8 @@ namespace EUMI_ERP.Controllers
                     LabBill MModels = new LabBill();
                     MModels.TestId = Convert.ToInt32(row["TestId"].ToString());
                     MModels.TestName = row["TestName"].ToString();
-                    MModels.PRate = Convert.ToDecimal(row["TestRate"].ToString()); 
-                    MModels.Department = row["MedDepartment"].ToString(); 
+                    MModels.PRate = Convert.ToDecimal(row["TestRate"].ToString());
+                    MModels.Department = row["MedDepartment"].ToString();
                     oList.Add(MModels);
                 }
 
@@ -2005,8 +2085,8 @@ namespace EUMI_ERP.Controllers
             return Json(new { oList, success = true }, JsonRequestBehavior.AllowGet);
         }
 
-        
-              [HttpPost]
+
+        [HttpPost]
         public ActionResult HMS_BillNumberGetandGetsload(LabBill LabBill)
         {
             LabBill obj = new LabBill();
@@ -2079,7 +2159,7 @@ namespace EUMI_ERP.Controllers
             try
             {
                 DataSet dsDataSet = new DataSet();
-                dsDataSet = obj.HMS_BillNumberGetandGets(LabBill, dbName);  
+                dsDataSet = obj.HMS_BillNumberGetandGets(LabBill, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     LabBill MModels = new LabBill();
@@ -2120,7 +2200,7 @@ namespace EUMI_ERP.Controllers
                     MModels.DischargeTime = row["DischargeTime"].ToString();
                     MModels.SurgeryDate = row["SurgeryDate"].ToString();
                     MModels.Remarks = row["Remarks"].ToString();
-                    MModels.Others= row["Others"].ToString();
+                    MModels.Others = row["Others"].ToString();
 
                     MModels.Cashrec = row["Cash"].ToString();
                     MModels.CardRec = row["Card"].ToString();
@@ -2177,7 +2257,7 @@ namespace EUMI_ERP.Controllers
             try
             {
                 DataSet dsDataSet = new DataSet();
-                dsDataSet = obj.HMS_BillNumberListView(LabBill, dbName); 
+                dsDataSet = obj.HMS_BillNumberListView(LabBill, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     LabBill MModels = new LabBill();
@@ -2427,7 +2507,7 @@ namespace EUMI_ERP.Controllers
                     MModels.Status = row["Status"].ToString();
 
                     MModels.PatientName = row["PName"].ToString();
-                    MModels.DoctorName = row["Name"].ToString();                   
+                    MModels.DoctorName = row["Name"].ToString();
                     MModels.Gender = row["PGender"].ToString();
                     MModels.DOB = row["PDOB"].ToString();
                     MModels.Contact = row["MobileNo"].ToString();
@@ -2528,7 +2608,7 @@ namespace EUMI_ERP.Controllers
     obj.TestAmount, obj.RateType, obj.UserId, obj.DeptId, obj.DelFlag, obj.Type, obj.SurgeryDate, obj.Remarks);
                 }
 
-                dsDataSet = obj.HMS_BillUpdate(dt, dbName); 
+                dsDataSet = obj.HMS_BillUpdate(dt, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     LabBill MModels = new LabBill();
@@ -2594,7 +2674,7 @@ namespace EUMI_ERP.Controllers
                     LabBill MModels = new LabBill();
                     MModels.Status = row["Status"].ToString();
                     MModels.BillNo = Convert.ToInt32(row["BillNo"].ToString());
-                 
+
                     oList.Add(MModels);
                 }
             }
@@ -2607,9 +2687,9 @@ namespace EUMI_ERP.Controllers
         }
 
 
-        
 
-             public ActionResult HMS_OPWorkSheetScan(WorkSheet WorkSheet)
+
+        public ActionResult HMS_OPWorkSheetScan(WorkSheet WorkSheet)
         {
             WorkSheet obj = new WorkSheet();
             List<WorkSheet> oList = new List<WorkSheet>();
@@ -2654,8 +2734,8 @@ namespace EUMI_ERP.Controllers
         }
 
 
-        
-            public ActionResult HMS_OPWorkSheetStaffLAb(WorkSheet WorkSheet)
+
+        public ActionResult HMS_OPWorkSheetStaffLAb(WorkSheet WorkSheet)
         {
             WorkSheet obj = new WorkSheet();
             List<WorkSheet> oList = new List<WorkSheet>();
@@ -2794,7 +2874,7 @@ namespace EUMI_ERP.Controllers
                 DataSet dsDataSet = new DataSet();
                 dsDataSet = obj.HMS_IPWorkSheetDoctor(WorkSheet, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
-                {       
+                {
 
                     WorkSheet MModels = new WorkSheet();
 
@@ -2807,7 +2887,7 @@ namespace EUMI_ERP.Controllers
                     MModels.OPNumber = row["RegNo"].ToString();
                     MModels.PatientName = row["PName"].ToString();
                     MModels.DoctorName = row["Name"].ToString();
-                    MModels.DoctorId = Convert.ToInt32(row["DoctorId"].ToString());                
+                    MModels.DoctorId = Convert.ToInt32(row["DoctorId"].ToString());
                     MModels.Gender = row["PGender"].ToString();
                     MModels.DOB = row["PDOB"].ToString();
                     MModels.Contact = row["MobileNo"].ToString();
@@ -2815,7 +2895,7 @@ namespace EUMI_ERP.Controllers
                     MModels.Status = row["AdmitTime"].ToString();
                     MModels.BloodGroup = row["BloodGroup"].ToString();
                     MModels.DelFlag = Convert.ToInt32(row["DFlag"].ToString());
-                    MModels.FromDate= row["DischargeDate"].ToString();
+                    MModels.FromDate = row["DischargeDate"].ToString();
                     MModels.ToDate = row["DischargeTime"].ToString();
                     MModels.ShiftName = row["RoomCode"].ToString();
                     oList.Add(MModels);
@@ -2888,7 +2968,7 @@ namespace EUMI_ERP.Controllers
 
                     IPRegistration MModels = new IPRegistration();
 
-                    MModels.Date= row["EDate"].ToString();
+                    MModels.Date = row["EDate"].ToString();
                     MModels.InTime = row["ETime"].ToString();
                     MModels.Status = row["Temperature"].ToString();
                     MModels.Flag = Convert.ToInt32(row["DFlag"].ToString());
@@ -2965,7 +3045,7 @@ namespace EUMI_ERP.Controllers
             return Json(oList, JsonRequestBehavior.AllowGet);
 
         }
-        
+
 
         public ActionResult HMS_IPorPatientSearch(ReVisitModel ReVisitModel)
         {
@@ -2975,7 +3055,7 @@ namespace EUMI_ERP.Controllers
             try
             {
                 DataSet dsDataSet = new DataSet();
-                dsDataSet = obj.HMS_IPorPatientSearch(ReVisitModel, dbName); 
+                dsDataSet = obj.HMS_IPorPatientSearch(ReVisitModel, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     ReVisitModel MModels = new ReVisitModel();
@@ -3051,7 +3131,7 @@ namespace EUMI_ERP.Controllers
             return Json(oList, JsonRequestBehavior.AllowGet);
 
         }
-        
+
         public ActionResult HMS_ProcedureSearch(proceduremastercs proceduremastercs)
         {
             proceduremastercs obj = new proceduremastercs();
@@ -3182,9 +3262,9 @@ namespace EUMI_ERP.Controllers
 
         //anu
 
-        
 
-             public ActionResult HMS_IPStatementautoFee(IPStatement IPStatement)
+
+        public ActionResult HMS_IPStatementautoFee(IPStatement IPStatement)
         {
             IPStatement obj = new IPStatement();
             List<IPStatement> oList = new List<IPStatement>();
@@ -3240,7 +3320,7 @@ namespace EUMI_ERP.Controllers
                     MModels.Date = row["BillDate"].ToString();
                     MModels.BillNo = Convert.ToInt32(row["BillNo"].ToString());
                     MModels.BillYear = Convert.ToInt32(row["BillYear"].ToString());
-                    MModels.Department= row["BillType"].ToString();
+                    MModels.Department = row["BillType"].ToString();
                     MModels.Days = Convert.ToInt32(row["AdDays"].ToString());
                     MModels.Amount = Convert.ToDecimal(row["NetAmt"].ToString());
                     MModels.Rate = Convert.ToDecimal(row["Rate"].ToString());
@@ -3268,8 +3348,8 @@ namespace EUMI_ERP.Controllers
 
         }
 
-        
-              public ActionResult HMS_IPAdvanceDetailsGets(IPStatement IPStatement)
+
+        public ActionResult HMS_IPAdvanceDetailsGets(IPStatement IPStatement)
         {
             IPStatement obj = new IPStatement();
             List<IPStatement> oList = new List<IPStatement>();
@@ -3280,10 +3360,10 @@ namespace EUMI_ERP.Controllers
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     IPStatement MModels = new IPStatement();
-                   
-                    MModels.Date = row["AdvanceDt"].ToString();                   
+
+                    MModels.Date = row["AdvanceDt"].ToString();
                     MModels.Amount = Convert.ToDecimal(row["AdAmount"].ToString());
-                    MModels.RegSerName= row["UserName"].ToString();
+                    MModels.RegSerName = row["UserName"].ToString();
                     MModels.Patient = row["DepartmentDescription"].ToString();
                     MModels.BillType = row["Flag"].ToString();
 
@@ -3315,6 +3395,7 @@ namespace EUMI_ERP.Controllers
 
 
 
+
         public ActionResult HMS_IPStatementRoom(IPStatement IPStatement)
         {
             IPStatement obj = new IPStatement();
@@ -3324,7 +3405,7 @@ namespace EUMI_ERP.Controllers
                 DataSet dsDataSet = new DataSet();
                 dsDataSet = obj.HMS_IPStatementRoom(IPStatement, dbName);
 
-                if (dsDataSet.Tables[0].Rows.Count>0)
+                if (dsDataSet.Tables[0].Rows.Count > 0)
                 {
                     foreach (DataRow row in dsDataSet.Tables[0].Rows)
                     {
@@ -3357,28 +3438,28 @@ namespace EUMI_ERP.Controllers
             try
             {
                 DataSet dsDataSet = new DataSet();
-                
+
                 dsDataSet = obj.HMS_DashBoardWidgets(HMSDashBoard, dbName);
                 if (dsDataSet != null)
                     foreach (DataRow row in dsDataSet.Tables[0].Rows)
-                {
-                    HMSDashBoard MModels = new HMSDashBoard();
-                    MModels.Appoinment = row["Appoinment"].ToString();
-                    MModels.TotalDoctors = row["TotalDoctors"].ToString();
-                    MModels.AvailDoctors = row["AvailDoctors"].ToString();
-                    MModels.TotalPatients = row["TotalPatients"].ToString();
-                    MModels.NewRegistration = row["NewRegistration"].ToString();
-                    MModels.TotalRevisit = row["TotalRevisit"].ToString();
-                    MModels.TodayRevisit = row["TodayRevisit"].ToString();
-                    MModels.Admitted = row["Admitted"].ToString();
-                    MModels.NewIP = row["NewIP"].ToString();
-                    MModels.Discharge = row["Discharge"].ToString();
-                    MModels.Rooms = row["Rooms"].ToString();
-                    MModels.LabBill =Convert.ToDecimal( row["LabBill"].ToString());
-                    MModels.ProcedureBill = Convert.ToDecimal(row["ProcedureBill"].ToString());
+                    {
+                        HMSDashBoard MModels = new HMSDashBoard();
+                        MModels.Appoinment = row["Appoinment"].ToString();
+                        MModels.TotalDoctors = row["TotalDoctors"].ToString();
+                        MModels.AvailDoctors = row["AvailDoctors"].ToString();
+                        MModels.TotalPatients = row["TotalPatients"].ToString();
+                        MModels.NewRegistration = row["NewRegistration"].ToString();
+                        MModels.TotalRevisit = row["TotalRevisit"].ToString();
+                        MModels.TodayRevisit = row["TodayRevisit"].ToString();
+                        MModels.Admitted = row["Admitted"].ToString();
+                        MModels.NewIP = row["NewIP"].ToString();
+                        MModels.Discharge = row["Discharge"].ToString();
+                        MModels.Rooms = row["Rooms"].ToString();
+                        MModels.LabBill = Convert.ToDecimal(row["LabBill"].ToString());
+                        MModels.ProcedureBill = Convert.ToDecimal(row["ProcedureBill"].ToString());
 
-                    oList.Add(MModels);
-                }
+                        oList.Add(MModels);
+                    }
 
             }
             catch (Exception ex)
@@ -3402,7 +3483,7 @@ namespace EUMI_ERP.Controllers
                     MModels.Visit = row["VISIT"].ToString();
                     MModels.Id = row["Doctor_Id"].ToString();
                     MModels.Name = row["Name"].ToString();
-                    
+
                     oList.Add(MModels);
                 }
 
@@ -3423,15 +3504,15 @@ namespace EUMI_ERP.Controllers
             {
                 DataSet dsDataSet = new DataSet();
                 dsDataSet = obj.HMS_DB_RegRevisitGraph(HMSDashBoard, dbName);
-                if(dsDataSet != null)
-                foreach (DataRow row in dsDataSet.Tables[0].Rows)
-                {
-                    HMSDashBoard MModels = new HMSDashBoard();
-                    MModels.Visit = row["Reg"].ToString();
-                    MModels.ToDay = row["RegDate"].ToString();
+                if (dsDataSet != null)
+                    foreach (DataRow row in dsDataSet.Tables[0].Rows)
+                    {
+                        HMSDashBoard MModels = new HMSDashBoard();
+                        MModels.Visit = row["Reg"].ToString();
+                        MModels.ToDay = row["RegDate"].ToString();
 
-                    oList.Add(MModels);
-                }
+                        oList.Add(MModels);
+                    }
 
             }
             catch (Exception ex)
@@ -3450,17 +3531,17 @@ namespace EUMI_ERP.Controllers
             {
                 DataSet dsDataSet = new DataSet();
                 dsDataSet = obj.HMS_DB_BillGraph(HMSDashBoard, dbName);
-                if(dsDataSet!= null)
-                foreach (DataRow row in dsDataSet.Tables[0].Rows)
-                {
-                    HMSDashBoard MModels = new HMSDashBoard();
-                    MModels.Title = row["BillDt"].ToString();
-                    MModels.Amount1 = row["IPAmount"].ToString();
-                    MModels.Amount2 = row["LBAmount"].ToString();
-                    MModels.Amount3 = row["PBAmount"].ToString();
+                if (dsDataSet != null)
+                    foreach (DataRow row in dsDataSet.Tables[0].Rows)
+                    {
+                        HMSDashBoard MModels = new HMSDashBoard();
+                        MModels.Title = row["BillDt"].ToString();
+                        MModels.Amount1 = row["IPAmount"].ToString();
+                        MModels.Amount2 = row["LBAmount"].ToString();
+                        MModels.Amount3 = row["PBAmount"].ToString();
 
-                    oList.Add(MModels);
-                }
+                        oList.Add(MModels);
+                    }
 
             }
             catch (Exception ex)
@@ -3506,7 +3587,7 @@ namespace EUMI_ERP.Controllers
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     IPRegistration MModels = new IPRegistration();
-                    MModels.RoomId =Convert.ToInt32( row["RoomId"].ToString());
+                    MModels.RoomId = Convert.ToInt32(row["RoomId"].ToString());
                     MModels.RoomCode = row["RoomCode"].ToString();
                     MModels.RoomName = row["RoomName"].ToString();
                     MModels.RoomRate = Convert.ToDecimal(row["Rate"].ToString());
@@ -3543,7 +3624,7 @@ namespace EUMI_ERP.Controllers
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     NurseModal MModels = new NurseModal();
-                    MModels.NurseId = Convert.ToInt32( row["NurseId"].ToString());
+                    MModels.NurseId = Convert.ToInt32(row["NurseId"].ToString());
                     MModels.Status = row["Status"].ToString();
 
                     oList.Add(MModels);
@@ -3568,7 +3649,7 @@ namespace EUMI_ERP.Controllers
                 dsDataSet = obj.HMS_NurseGetandGets(NurseModal, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
-                    NurseModal EDModels = new NurseModal();             
+                    NurseModal EDModels = new NurseModal();
                     EDModels.NurseId = Convert.ToInt32(row["NurseId"].ToString());
                     EDModels.NuName = row["NuName"].ToString();
                     EDModels.NuDept = Convert.ToInt32(row["NuDept"].ToString());
@@ -3581,7 +3662,7 @@ namespace EUMI_ERP.Controllers
                     EDModels.NuAddress1 = row["NuAddress1"].ToString();
                     EDModels.NuAddress2 = row["NuAddress2"].ToString();
                     EDModels.NuAddress3 = row["NuAddress3"].ToString();
-                    EDModels.NuSpecialization = row["NuSpecialization"].ToString();               
+                    EDModels.NuSpecialization = row["NuSpecialization"].ToString();
                     EDModels.NuExperience = row["NuExperience"].ToString();
                     EDModels.NuDesignation = row["NuDesignation"].ToString();
                     EDModels.NuTraining = row["NuTraining"].ToString();
@@ -3613,7 +3694,7 @@ namespace EUMI_ERP.Controllers
         [HttpPost]
         public void NurseFolderCreate(NurseModal NurseModal)
         {
-            string fileName = System.IO.Path.Combine(Server.MapPath(@"~/"+ NurseModal.ProjectImages + "/" + NurseModal.FolderName + "/" + NurseModal.NurseId + "/"));
+            string fileName = System.IO.Path.Combine(Server.MapPath(@"~/" + NurseModal.ProjectImages + "/" + NurseModal.FolderName + "/" + NurseModal.NurseId + "/"));
 
             if (!Directory.Exists(fileName))
             {
@@ -3643,7 +3724,7 @@ namespace EUMI_ERP.Controllers
             try
             {
                 DataSet dsDataSet = new DataSet();
-                dsDataSet = obj.HMS_PatientSearchRegistration(ReVisitModel, dbName); 
+                dsDataSet = obj.HMS_PatientSearchRegistration(ReVisitModel, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
                     ReVisitModel MModels = new ReVisitModel();
@@ -3657,7 +3738,7 @@ namespace EUMI_ERP.Controllers
                     MModels.Gender = row["PGender"].ToString();
                     MModels.OPSerId = Convert.ToInt32(row["RegSeries"].ToString());
                     MModels.RegDate = row["RegDate"].ToString();
-                     MModels.Add1 = row["Address1"].ToString();
+                    MModels.Add1 = row["Address1"].ToString();
                     MModels.Add2 = row["Address2"].ToString();
                     MModels.Contact = row["MobileNo"].ToString();
                     oList.Add(MModels);
@@ -3683,7 +3764,7 @@ namespace EUMI_ERP.Controllers
                 dsDataSet = obj.HMS_Rpt_StockReport(HMSReportModal, dbName);
                 foreach (DataRow row in dsDataSet.Tables[0].Rows)
                 {
-                    HMSReportModal EDModels = new HMSReportModal();                    
+                    HMSReportModal EDModels = new HMSReportModal();
                     EDModels.ItemId = row["S_ItemId"].ToString();
                     EDModels.ItemCode = row["S_ItemCode"].ToString();
                     EDModels.ItemDesc = row["S_ItemName"].ToString();
@@ -3818,10 +3899,10 @@ namespace EUMI_ERP.Controllers
                     EDModels.OPLooseQuantity = row["OP_Loose"].ToString();
                     EDModels.OPQuantity = row["OP_Qty"].ToString();
                     EDModels.LooseQuantity = row["ST_Loose"].ToString();
-                    EDModels.Quantity = row["ST_Qty"].ToString();                   
-                    EDModels.LocationId = row["Location"].ToString();             
+                    EDModels.Quantity = row["ST_Qty"].ToString();
+                    EDModels.LocationId = row["Location"].ToString();
                     EDModels.Flag = row["Flag"].ToString();
-                    
+
                     oList.Add(EDModels);
                 }
             }
@@ -3889,7 +3970,7 @@ namespace EUMI_ERP.Controllers
                     MModels.HeadCircumference = row["Head"].ToString();
                     MModels.Abdominal = row["Abdom"].ToString();
                     MModels.Allergy = row["Allergy"].ToString();
-               
+
 
 
                     oList.Add(MModels);
@@ -4003,4 +4084,3 @@ namespace EUMI_ERP.Controllers
 
 
 
-   

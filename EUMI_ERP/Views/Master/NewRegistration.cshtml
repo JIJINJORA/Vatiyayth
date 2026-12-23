@@ -5,7 +5,7 @@
 }
 
 
-<script type="text/javascript" src="../ProjectScript/CommonHMS.js"></script>
+
 <script type="text/javascript" src="../ProjectScript/CommonHMS.js"></script>
 <script type="text/javascript" src="~/ProjectScript/NewRegistration.js?v=@DateTime.Now.Ticks"></script>
 <script type="text/javascript" src="~/ProjectScript/Windowsprint.js"></script>
@@ -82,6 +82,17 @@
 
     .tabul li {
         line-height: 1.5rem !important;
+    }
+    #fileUploadWrapper {
+        width: 100%;
+        min-height: 250px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    #myImg {
+        width: 100%;
+        max-height: 250px;
     }
 </style>
 <div class="myData" data-x="M351" />
@@ -164,6 +175,8 @@ function IDPrintRegistration() {
         //    $('#RegSeries').val(1);
         //}
     }
+
+
     window.BillFlag = 0;
     var REVID = 0;
 
@@ -424,6 +437,28 @@ function IDPrintRegistration() {
                                                         </div>
 
                                                         <div class="form-group row">
+                                                            <label class="col-md-4 label-control" for="userinput2" style="margin-bottom: -.5rem;">Gender/Blood Grp<span class="danger">*</span></label>
+
+                                                            <div class="col-md-8 input-group m-0">
+                                                                <select id="PGender" class="form-control frsdwn" autocomplete="off">
+                                                                    <option value="0">
+                                                                        Select
+                                                                    </option>
+                                                                    <option value="1">
+                                                                        Male
+                                                                    </option>
+                                                                    <option value="2">
+                                                                        Female
+                                                                    </option>
+                                                                    <option value="3">
+                                                                        Others
+                                                                    </option>
+                                                                </select>
+                                                                <input type="text" id="Bloodgroup" class="form-control frsdwn atcmpt" autocomplete="off" onfocus="BloodGroupLoad()" />
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="form-group row">
                                                             <label class="col-md-4 label-control" for="userinput2">DOB<span class="danger">*</span></label>
                                                             <div class="col-md-8">
                                                                 <input type="text" class="form-control frsdwn" id="PDOB" autocomplete="off" onchange="GetPatientAge()">
@@ -436,11 +471,14 @@ function IDPrintRegistration() {
                                                             </div>
 
                                                             <div class="col-md-3">
-                                                                <input type="text" class="form-control" readonly style="margin-left:-10%" id="Age1" placeholder="MONTH" autocomplete="off">
+                                                                <input type="text" class="form-control" style="margin-left:-10%" id="Age1" placeholder="MONTH" autocomplete="off" onkeypress="return isNumberInt(event, this)" onkeyup="CalcYear()">
                                                             </div>
                                                             <div class="col-md-2">
-                                                                <input type="text" class="form-control" readonly id="Age2" style="width:135%;margin-left:-35%" placeholder="DAY" autocomplete="off">
+                                                                <input type="text" class="form-control" id="Age2" style="width:135%;margin-left:-35%" placeholder="DAY" autocomplete="off" onkeypress="return isNumberInt(event, this)" onkeyup="CalcYear()">
                                                             </div>
+
+
+
                                                         </div>
 
                                                         <div class="form-group row">
@@ -455,22 +493,13 @@ function IDPrintRegistration() {
                                                                 <input type="text" class="form-control frsdwn" id="PhoneNo" autocomplete="off" onkeypress="return isNumberInt(event, this)">
                                                             </div>
                                                         </div>
-                                                        <div class="form-group row">
-                                                            <label class="col-md-4 label-control" for="userinput2" style="width:110%">Email</label>
-                                                            <div class="col-md-8">
-                                                                <input type="text" class="form-control frsup" id="EmailId" autocomplete="off" onfocusout="Validateemail()">
-                                                            </div>
-                                                        </div>
-
-
-
-
-
 
 
 
 
                                                     </div>
+
+
                                                     <div class="col-md-6">
 
 
@@ -517,6 +546,13 @@ function IDPrintRegistration() {
                                                                         </div>
 
                                                                         <div class="form-group row">
+                                                                            <label class="col-md-4 label-control" for="userinput2" style="width:110%">Email</label>
+                                                                            <div class="col-md-8">
+                                                                                <input type="text" class="form-control frsup" id="EmailId" autocomplete="off" onfocusout="Validateemail()">
+                                                                            </div>
+                                                                        </div>
+
+                                                                        <div class="form-group row">
                                                                             <label class="col-md-4 label-control" for="userinput2" style="width:110%">Occupation</label>
                                                                             <div class="col-md-8">
                                                                                 <input type="text" class="form-control frsup" id="Occupation" autocomplete="off" onkeyup="changetoupper(this.id)">
@@ -535,12 +571,10 @@ function IDPrintRegistration() {
 
 
 
-                                                                        @*<div class="form-group row">
-                                                                                <label class="col-md-4 label-control" for="userinput2">Consult Fee</label>
-                                                                                <div class="col-md-8">
-                                                                                    <input type="text" class="form-control frsup" id="ConsultFee" autocomplete="off" onkeypress="return isNumber(event, this)" onkeyup="amountfillinpopup()">
-                                                                                </div>
-                                                                            </div>*@
+
+                                                                        <input type="hidden" id="ConsultFee" value="0" />
+
+
 
 
                                                                     </div>
@@ -618,8 +652,56 @@ function IDPrintRegistration() {
 
 
 
-                                                    <img id="myImg" src="~/app-assets/img/NoImage.png" alt="Gini" style="width:100%;min-height:250px;max-height:250px" class="img-thumbnail" onerror="this.onerror = null;this.src = '../app-assets/img/elements/04.png';">
-                                                    <input type="file" style="width:100%" id="selectedImage" accept="image/*" onchange="validate(this.value)" class="btn-lg btn-outline-info font-small-2 white p-2" autocomplete="off">
+                                                    <img id="myImg"
+                                                         src="~/app-assets/img/NoImage.png"
+                                                         alt="Gini"
+                                                         style="width:100%;max-height:250px;"
+                                                         class="img-thumbnail"
+                                                         onerror="this.onerror=null;this.src='../app-assets/img/elements/04.png';">
+
+                                                    <div id="filePreviewArea"
+                                                         style="width:100%;min-height:250px;max-height:250px;
+                                                            overflow-y:auto;border:1px solid #ccc;
+                                                            display:none;padding:5px;
+                                                            background:#fff;">
+                                                    </div>
+
+                                                    <!-- Hidden real file input -->
+                                                    <input type="file"
+                                                           style="display:none"
+                                                           id="selectedImage"
+                                                           accept="image/*,.pdf"
+                                                           onchange="validateMultiple(this)"
+                                                           multiple
+                                                           autocomplete="off">
+
+                                                    <!-- Custom Browse button -->
+                                                    <button type="button"
+                                                            class="btn btn-outline-secondary btn-sm mt-1"
+                                                            style="width:100%"
+                                                            onclick="document.getElementById('selectedImage').click()">
+                                                        Browse...
+                                                    </button>
+
+                                                    <!-- Green count badge -->
+                                                    <div id="fileCountBadge"
+                                                         style="display:none; background:#28a745; color:white;
+            text-align:center; padding:4px; border-radius:4px;
+            margin-top:3px; font-size:13px; font-weight:bold;">
+                                                    </div>
+
+                                                    <a id="PdfLink" href="#" target="_blank"
+                                                       class="btn btn-danger mt-2"
+                                                       style="display:none; width:100%; font-size:14px;">
+                                                        📄 View PDF Document
+                                                    </a>
+
+                                                    
+
+
+
+
+
 
 
 
@@ -882,16 +964,40 @@ function IDPrintRegistration() {
     createQRCode();
 
     function CalcYear() {
-        var Age = $("#Age").val();
+
+        var Age = parseInt($("#Age").val()) || 0;
+        var month = parseInt($("#Age1").val()) || 0;
+        var day = parseInt($("#Age2").val()) || 0;
+
+        if (month > 11) {
+            warningshow('Month cannot be greater than 11');
+            $("#Age1").val('');
+            $("#Age1").focus();
+            return;
+        }
+
+        if (day > 31) {
+            warningshow('Day cannot be greater than 31');
+            $("#Age2").val('');
+            $("#Age2").focus();
+            return;
+        }
+
         var d = new Date();
-        var CurrentYear = d.getFullYear();
-        var NewYear = CurrentYear - Age;
-        var Day = d.getDate(); if (Day < 10) { Day = '0' + Day; }
-        var Month = d.getMonth() + 1; if (Month < 10) { Month = '0' + Month; }
 
-        if (Month == 2 && Day == 29) { Day = 28 }
+        d.setFullYear(d.getFullYear() - Age);
+        d.setMonth(d.getMonth() - month);
+        d.setDate(d.getDate() - day);
 
-        $("#PDOB").val(Day + '/' + Month + '/' + NewYear);
+        var Day = d.getDate();
+        if (Day < 10) Day = '0' + Day;
+
+        var Month = d.getMonth() + 1;
+        if (Month < 10) Month = '0' + Month;
+
+        var Year = d.getFullYear();
+
+        $("#PDOB").val(Day + '/' + Month + '/' + Year);
     }
 
 </script>

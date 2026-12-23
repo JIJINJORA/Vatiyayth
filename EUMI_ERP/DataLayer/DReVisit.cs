@@ -12,6 +12,39 @@ namespace EUMI_ERP.DataLayer
     {
         private SqlParameter[] arlParms;
 
+        public DataSet HMS_RevisitImageNameGet(long pId, string dbName)
+        {
+            try
+            {
+                arlParms = new SqlParameter[1];
+                arlParms[0] = new SqlParameter("@PId", pId);
+
+                return SQLHelper.ExecuteDataset("HMS_RevisitImageNameGet", dbName, arlParms);
+            }
+            catch (SqlException exMe)
+            {
+                Console.WriteLine(exMe.Message);
+                return null;
+            }
+        }
+
+        public DataSet HMS_RevisitImageNameUpdate(long pId, string imageName, string dbName)
+        {
+            try
+            {
+                arlParms = new SqlParameter[2];
+                arlParms[0] = new SqlParameter("@PId", pId);
+                arlParms[1] = new SqlParameter("@ImageName", imageName ?? "");
+
+                return SQLHelper.ExecuteDataset("HMS_RevisitImageNameUpdate", dbName, arlParms);
+            }
+            catch (SqlException exMe)
+            {
+                Console.WriteLine(exMe.Message);
+                return null;
+            }
+        }
+
         public DataSet GetMethodList(string dbName)
         {
             try
@@ -243,7 +276,7 @@ namespace EUMI_ERP.DataLayer
         {
             try
             {
-                arlParms = new SqlParameter[23];
+                arlParms = new SqlParameter[26];
                 arlParms[0] = new SqlParameter("@RevId", ReVisitModel.RevId);
                 arlParms[1] = new SqlParameter("@RevisitId", ReVisitModel.RevisitId);
                 arlParms[2] = new SqlParameter("@OPNumber", ReVisitModel.OPNumber);
@@ -271,7 +304,13 @@ namespace EUMI_ERP.DataLayer
                 arlParms[20] = new SqlParameter("@Cash", ReVisitModel.Cash);
                 arlParms[21] = new SqlParameter("@Upi", ReVisitModel.Upi);
                 arlParms[22] = new SqlParameter("@Card", ReVisitModel.Card);
+                arlParms[23] = new SqlParameter("@IPNumber", ReVisitModel.IPNumber);
+                arlParms[24] = new SqlParameter("@ImageName",  // ✅ ADD THIS
+                      (object)ReVisitModel.ImageName ?? DBNull.Value);
+
+                arlParms[25] = new SqlParameter("@ReplaceImages", ReVisitModel.ReplaceImages); // ✅ ADD THIS
                 return SQLHelper.ExecuteDataset("HMS_RevisitInsertandUpdate", dbName, arlParms);
+
             }
             catch (SqlException exMe)
             {
@@ -1884,6 +1923,7 @@ namespace EUMI_ERP.DataLayer
             }
 
         }
+
 
 
     }

@@ -394,6 +394,7 @@ function PrintthisBillHMSSalesQR(Rowlen, flg, type)             //type:1 - HALF 
     $(ComapnydivToPrintLab).css('height', 100); $(ComapnydivToPrintLab).css('width', 700);
 
     var SNo = '';
+   
     if (flg == 0)
         SNo = $('#HBillNoCopy').val();
     else if (flg == 1)
@@ -434,7 +435,24 @@ function PrintthisBillHMSSalesQR(Rowlen, flg, type)             //type:1 - HALF 
 
 
     myWindow.document.write('<table width=100%><tr>');
-    myWindow.document.write('<td width=60%> <table width=100%><tr><td  width=8% style="font-family:tahoma;font-size:12;">' + MRHEAD + '</td><td  width=3% style="font-family:tahoma;font-size:12;">:</td><td  width=49% style="font-family:tahoma;font-size:12;">' + MRVALUE + '</td></tr>   <tr><td  width=8% style="font-family:tahoma;font-size:12;">Patient</td><td  width=3% style="font-family:tahoma;font-size:12;">:</td><td  width=49% style="font-family:tahoma;font-size:12;">' + $('#HPatient').val() + '</td></tr></table>');
+
+    myWindow.document.write('<td width=60%> <table width=100%>' +
+        '<tr><td width=8% style="font-family:tahoma;font-size:12;">' + MRHEAD + '</td>' +
+        '<td width=3% style="font-family:tahoma;font-size:12;">:</td>' +
+        '<td width=49% style="font-family:tahoma;font-size:12;">' + MRVALUE + '</td></tr>' +
+
+        '<tr><td width=8% style="font-family:tahoma;font-size:12;">Patient</td>' +
+        '<td width=3% style="font-family:tahoma;font-size:12;">:</td>' +
+        '<td width=49% style="font-family:tahoma;font-size:12;">' + $('#HPatient').val() + '</td></tr>' +
+
+        '<tr><td width=8% style="font-family:tahoma;font-size:12;">Phone</td>' +
+        '<td width=3% style="font-family:tahoma;font-size:12;">:</td>' +
+        '<td width=49% style="font-family:tahoma;font-size:12;">' +
+        ($('#custaddress1').val() || '').replace(/[^0-9]/g, '')
+        + '</td></tr>' +
+
+        '</table>');
+
     myWindow.document.write('<td width=40%><table width=100%><tr><td  width=10% style="font-family:tahoma;font-size:12;">Date</td><td  width=3% style="font-family:tahoma;font-size:12;">:</td><td  width=49% style="font-family:tahoma;font-size:12;">' + $('#HSalesDate').val() + '&#160;&#160;&#160;  ' + time + '</td></tr>      <tr><td  width=10% style="font-family:tahoma;font-size:12;">Doctor</td><td  width=5% style="font-family:tahoma;font-size:12;">:</td><td  width=45% style="font-family:tahoma;font-size:12;">' + $('#HDoctor :selected').text() + '</td></tr></table>');
     myWindow.document.write('</tr></table>');
 
@@ -7459,6 +7477,7 @@ function PrintthisVoucherEntrysave(Rowlen) {
 
 
         }
+        
         myWindow.document.write('<tr style="border-top:1px solid grey;"><td colspan=6 font-size: 13px;"></td><td></td><td></td><td style="font-family:tahoma;font-size: 10px;border-left:1px solid grey;" align=center ><b>Sub Total</b></td><td style="font-family:tahoma; font-size: 10px;border-left:1px solid grey;"  align=right ><b>' + addCommas(parseFloat($('#TotalTaxable').val() || 0).toFixed(Decimal)) + '</b></td></tr>');
         myWindow.document.write('<tr><td colspan=6 font-size: 13px;"></td><td></td><td></td><td style="font-family:tahoma;font-size: 10px;border-left:1px solid grey;" align=center ><b>VAT 5%</b></td><td style="font-family:tahoma; font-size: 10px;border-left:1px solid grey;"  align=right ><b>' + addCommas(parseFloat($('#TotalTax').val() || 0).toFixed(Decimal)) + '</b></td></tr>');
         myWindow.document.write('<tr><td colspan=6 font-size: 13px;"></td><td></td><td></td><td style="font-family:tahoma;font-size: 10px;border-left:1px solid grey;" align=center ><b>Discount</b></td><td style="font-family:tahoma; font-size: 10px;border-left:1px solid grey;"  align=right ><b>' + addCommas(parseFloat($('#TotalDiscount').val() || 0).toFixed(Decimal)) + '</b></td></tr>');
